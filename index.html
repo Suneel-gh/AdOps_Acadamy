@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AdTech Academy</title>
+<meta name="theme-color" content="#0f172a">
+<meta name="description" content="Learn ad operations, programmatic, digital marketing and the ad tech ecosystem from entry level to professional.">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="images/icon-192.png">
+<link rel="icon" href="images/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <button id="backBtn" class="icon-btn" aria-label="Back" hidden>←</button>
+  <div class="brand" id="brand">📡 AdTech <b>Academy</b></div>
+  <div class="spacer"></div>
+  <button id="searchBtn" class="icon-btn" aria-label="Search">🔍</button>
+</header>
+
+<main id="app" tabindex="-1"></main>
+
+<nav class="tabs">
+  <button data-go="home" class="on"><span>🏠</span>Learn</button>
+  <button data-go="plan"><span>📅</span>Plan</button>
+  <button data-go="review"><span>🃏</span>Review</button>
+  <button data-go="glossary"><span>📖</span>Glossary</button>
+  <button data-go="progress"><span>🏅</span>Progress</button>
+</nav>
+
+<div id="searchPanel" class="search" hidden>
+  <div class="search-bar">
+    <input id="searchInput" type="search" placeholder="Search lessons and terms…" autocomplete="off">
+    <button id="searchClose" class="icon-btn" aria-label="Close search">✕</button>
+  </div>
+  <div id="searchResults"></div>
+</div>
+
+<div id="lightbox" class="lightbox" hidden><img alt="Diagram, zoomed"><small>Tap anywhere to close</small></div>
+
+<script src="content.js"></script>
+<script src="content2.js"></script>
+<script src="content3.js"></script>
+<script src="content4.js"></script>
+<script src="content5.js"></script>
+<script src="content6.js"></script>
+<script src="plan.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
