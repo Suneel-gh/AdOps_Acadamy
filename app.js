@@ -9,7 +9,7 @@
   var curTab = "home";
 
   function load() {
-    var base = { done: {}, scores: {}, cards: {}, weeks: {}, start: "", recent: [] };
+    var base = { done: {}, scores: {}, cards: {}, weeks: {}, start: "", recent: [], ticks: {} };
     try { var s = JSON.parse(localStorage.getItem(KEY)) || {}; for (var k in base) { if (!s[k]) s[k] = base[k]; } return s; }
     catch (e) { return base; }
   }
@@ -178,6 +178,89 @@
   }
 
   /* ---------- lesson ---------- */
+
+  /* ---------- interactive content shapes ---------- */
+  var PAL = ["#6366f1", "#14b8a6", "#f59e0b", "#ec4899", "#22c55e", "#38bdf8", "#a78bfa", "#fb923c"];
+  function labelOf(x) { var m = x.match(/^([^:]{2,42}):\s+([\s\S]+)$/); return m ? { t: m[1], d: m[2] } : null; }
+  function flipTile(front, back, i, cls) {
+    return '<button type="button" class="flip ' + (cls || "") + '" style="--c:' + PAL[i % PAL.length] + '" aria-pressed="false"><span class="ff"><small>' + (cls === "myth" ? "MYTH" : cls === "pf" ? "PROBLEM" : i + 1) + "</small><b>" + esc(front) + "</b><i>tap to flip ↻</i></span><span class=\"fb\"><small>" + (cls === "myth" ? "REALITY" : cls === "pf" ? "FIX" : "") + "</small>" + esc(back) + "</span></button>";
+  }
+  function flipGroup(tiles, cls) {
+    return '<div class="fgroup"><div class="grpbar"><small>Tap a tile to flip it</small><button type="button" data-flipall>Flip all</button></div><div class="tiles ' + (cls || "") + '">' + tiles + "</div></div>";
+  }
+  function swipeGroup(cards) {
+    return '<div class="swipe">' + cards.map(function (c, i) {
+      return '<div class="sc" style="--c:' + PAL[i % PAL.length] + '"><small>' + (i + 1) + " / " + cards.length + "</small>" + (c.t ? "<b>" + esc(c.t) + "</b>" : "") + "<p>" + esc(c.d) + "</p></div>";
+    }).join("") + '</div><div class="dots">' + cards.map(function (c, i) { return '<i data-i="' + i + '"' + (i ? "" : ' class="on"') + "></i>"; }).join("") + "</div>";
+  }
+  function pickStyle(s, ctx) {
+    if (s.style) return s.style;
+    var L = s.list;
+    if (!L) return (ctx.p++ % 2) ? "notebook" : "plain";
+    if (/misconception|myth/i.test(s.h) && L.every(function (x) { return /^.+?[.?!]\s+.+/.test(x); })) return "myth";
+    if (L.every(function (x) { return /^Problem:\s*.+\.\s*Fix:\s*.+/.test(x); })) return "pf";
+    if (L.every(function (x) { return / = /.test(x); })) return "formula";
+    var lab = L.filter(labelOf).length;
+    if (lab >= 3 && lab / L.length >= 0.7) { var o = L.length > 8 ? ["accordion"] : ["tiles", "swipe", "accordion"]; return o[ctx.n++ % o.length]; }
+    var u = ["notebook", "swipe", "check"]; return u[ctx.u++ % u.length];
+  }
+  function sectionHTML(l, s, i, ctx) {
+    var st = pickStyle(s, ctx), L = s.list, h = "", head = '<h3>' + esc(s.h) + "</h3>";
+    if (st === "notebook") {
+      h = '<div class="sec nb" id="j-s' + i + '"><span class="tape">' + esc(s.h) + "</span>" + (s.p ? "<p>" + esc(s.p) + "</p>" : "") + (L ? "<ul>" + L.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : "") + "</div>";
+      return h;
+    }
+    h = '<div class="sec" id="j-s' + i + '">' + head + (s.p ? "<p>" + esc(s.p) + "</p>" : "");
+    if (L) {
+      if (st === "tiles") h += flipGroup(L.map(function (x, k) { var a = labelOf(x) || { t: "Point " + (k + 1), d: x }; return flipTile(a.t, a.d, k); }).join(""));
+      else if (st === "myth") h += flipGroup(L.map(function (x, k) { var m = x.match(/^(.+?[.?!])\s+([\s\S]+)$/); return flipTile(m[1], m[2], k, "myth"); }).join(""), "one");
+      else if (st === "pf") h += flipGroup(L.map(function (x, k) { var m = x.match(/^Problem:\s*(.+?)\.\s*Fix:\s*(.+)$/); return flipTile(m[1], m[2], k, "pf"); }).join(""), "one");
+      else if (st === "swipe") h += swipeGroup(L.map(function (x) { var a = labelOf(x); return a ? { t: a.t, d: a.d } : { d: x }; }));
+      else if (st === "accordion") h += L.map(function (x, k) { var a = labelOf(x) || { t: "Point " + (k + 1), d: x }; return '<details class="card rec"><summary><b>' + esc(a.t) + "</b></summary><p>" + esc(a.d) + "</p></details>"; }).join("");
+      else if (st === "formula") h += '<div class="fms">' + L.map(function (x) { var k = x.indexOf(" = "); return '<div class="fm"><code>' + esc(x.slice(0, k)) + "</code><span>= " + esc(x.slice(k + 3)) + "</span></div>"; }).join("") + "</div>";
+      else if (st === "check") h += '<ul class="ticks">' + L.map(function (x, k) { var key = l.id + ":" + i + ":" + k; return '<li><button type="button" class="tk' + (state.ticks[key] ? " on" : "") + '" data-k="' + key + '"><span class="bx">' + (state.ticks[key] ? "✓" : "") + "</span><span>" + esc(x) + "</span></button></li>"; }).join("") + "</ul>";
+      else h += "<ul>" + L.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>";
+    }
+    return h + "</div>";
+  }
+  function enhance(el) {
+    el.addEventListener("click", function (e) {
+      var f = e.target.closest(".flip"); if (f) { f.classList.toggle("on"); f.setAttribute("aria-pressed", f.classList.contains("on")); return; }
+      var fa = e.target.closest("[data-flipall]");
+      if (fa) { var g = fa.closest(".fgroup"), tl = g.querySelectorAll(".flip"), anyOff = Array.prototype.some.call(tl, function (t) { return !t.classList.contains("on"); }); tl.forEach(function (t) { t.classList.toggle("on", anyOff); }); fa.textContent = anyOff ? "Flip back" : "Flip all"; return; }
+      var tk = e.target.closest(".tk"); if (tk) { var k = tk.dataset.k; state.ticks[k] = !state.ticks[k]; save(); tk.classList.toggle("on", !!state.ticks[k]); tk.querySelector(".bx").textContent = state.ticks[k] ? "✓" : ""; return; }
+      var dt = e.target.closest(".dots i"); if (dt) { var sw = dt.parentNode.previousElementSibling; sw.scrollTo({ left: sw.children[+dt.dataset.i].offsetLeft - sw.offsetLeft, behavior: "smooth" }); }
+    });
+    el.querySelectorAll(".swipe").forEach(function (sw) {
+      var dots = sw.nextElementSibling.children;
+      sw.addEventListener("scroll", function () {
+        var w = sw.children[0].offsetWidth + 12, i = Math.min(dots.length - 1, Math.round(sw.scrollLeft / w));
+        for (var k = 0; k < dots.length; k++) dots[k].classList.toggle("on", k === i);
+      }, { passive: true });
+    });
+    el.querySelectorAll(".stepper").forEach(function (st) {
+      var items = Array.prototype.map.call(st.querySelectorAll("ol li"), function (li) { return li.textContent; }), i = 0;
+      var n = st.querySelector(".sn"), p = st.querySelector(".stext"), c = st.querySelector(".scount"), b = st.querySelector(".sprog i"), pv = st.querySelector("[data-prev]"), nx = st.querySelector("[data-next]");
+      function paint() { n.textContent = i + 1; p.textContent = items[i]; c.textContent = (i + 1) + " / " + items.length; b.style.width = ((i + 1) / items.length * 100) + "%"; pv.disabled = i === 0; nx.textContent = i === items.length - 1 ? "Done ✓" : "Next step →"; }
+      pv.onclick = function () { if (i > 0) { i--; paint(); } };
+      nx.onclick = function () { if (i < items.length - 1) { i++; paint(); } };
+      st.querySelector("[data-all]").onclick = function () { var o = st.querySelector("ol"); o.hidden = !o.hidden; this.textContent = o.hidden ? "Show all steps" : "Hide list"; };
+      paint();
+    });
+  }
+  function matchGame(box, terms) {
+    var pool = terms.slice().sort(function () { return Math.random() - 0.5; }).slice(0, 5), defs = pool.slice().sort(function () { return Math.random() - 0.5; }), sel = null, got = 0;
+    box.innerHTML = '<p class="mut">Tap a term, then tap its meaning.</p><div class="mg"><div>' + pool.map(function (t, i) { return '<button type="button" class="mt" data-i="' + i + '">' + esc(t.t) + "</button>"; }).join("") + "</div><div>" + defs.map(function (t) { return '<button type="button" class="md" data-t="' + esc(t.t) + '">' + esc(t.d) + "</button>"; }).join("") + '</div></div><p class="mres"></p>';
+    box.onclick = function (e) {
+      var a = e.target.closest(".mt"), d = e.target.closest(".md");
+      if (a && !a.classList.contains("ok")) { box.querySelectorAll(".mt").forEach(function (x) { x.classList.remove("sel"); }); a.classList.add("sel"); sel = a; }
+      else if (d && sel && !d.classList.contains("ok")) {
+        if (pool[+sel.dataset.i].t === d.dataset.t) { sel.classList.remove("sel"); sel.classList.add("ok"); d.classList.add("ok"); sel = null; got++; if (got === pool.length) box.querySelector(".mres").textContent = "🎉 All matched! Tap Play again for a new round."; }
+        else { d.classList.add("no"); setTimeout(function () { d.classList.remove("no"); }, 450); }
+      }
+    };
+  }
+
   function vLesson(el, id) {
     var l = lessonById(id);
     state.recent = [l.id].concat((state.recent || []).filter(function (x) { return x !== l.id; })).slice(0, 8); save();
@@ -192,24 +275,22 @@
     h += '<p class="intro">' + esc(l.intro) + "</p>";
     if (l.bridge && l.bridge.prev) h += '<div class="bridge"><small>◀ BEFORE THIS</small><p>' + esc(l.bridge.prev) + "</p></div>";
     h += '<div class="jump">' + jumps.map(function (j) { return '<button data-j="' + j[1] + '">' + esc(j[0]) + "</button>"; }).join("") + "</div>";
-    if (l.takeaways) h += '<div class="take" id="j-take"><b>⚡ In 30 seconds</b><ul>' + l.takeaways.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></div>";
+    if (l.takeaways) h += '<div class="take" id="j-take"><b>⚡ In 30 seconds</b><small class="mut"> swipe the cards →</small></div>' + swipeGroup(l.takeaways.map(function (x) { return { d: x }; }));
     h += '<figure class="fig" id="j-fig"><img class="lesson-img" src="images/' + l.img + '" alt="' + esc(l.title) + ' diagram"><figcaption>Tap the diagram to zoom</figcaption></figure>';
     if (l.analogy) h += '<div class="analogy"><b>🧠 Think of it like this</b><p>' + esc(l.analogy) + "</p></div>";
-    l.sections.forEach(function (s, i) {
-      h += '<div class="sec" id="j-s' + i + '"><h3>' + esc(s.h) + "</h3>";
-      if (s.p) h += "<p>" + esc(s.p) + "</p>";
-      if (s.list) h += "<ul>" + s.list.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>";
-      h += "</div>";
-    });
+    var ctx = { n: 0, u: 0, p: 0 };
+    l.sections.forEach(function (s, i) { h += sectionHTML(l, s, i, ctx); });
     if (l.tip) h += '<div class="tipbox"><b>💡 Pro tip</b><p>' + esc(l.tip) + "</p></div>";
     if (l.mistake) h += '<div class="mistakebox"><b>⚠️ Common mistake</b><p>' + esc(l.mistake) + "</p></div>";
-    h += "<h2 id='j-terms'>🔑 Key terms</h2><div class='jargon'>" + l.jargon.map(function (j) { return '<div class="term"><b>' + esc(j.t) + "</b><br>" + esc(j.d) + "</div>"; }).join("") + "</div>";
+    h += "<h2 id='j-terms'>🔑 Key terms</h2>" + flipGroup(l.jargon.map(function (j, k) { return flipTile(j.t, j.d, k); }).join(""));
+    if (l.jargon.length >= 4) h += '<button type="button" class="btn alt" id="mgBtn">🎮 Play: match the terms</button><div id="mgBox" class="mgbox" hidden></div>';
     h += '<h2 id="j-ex">💡 Real example</h2><div class="example"><p>' + esc(l.example) + "</p></div>";
-    if (l.walk) h += '<h2 id="j-walk">🧭 ' + esc(l.walk.h) + '</h2><div class="walk"><p class="mut">' + esc(l.walk.intro) + "</p><ol>" + l.walk.steps.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ol></div>";
+    if (l.walk) h += '<h2 id="j-walk">🧭 ' + esc(l.walk.h) + '</h2><div class="walk stepper"><p class="mut">' + esc(l.walk.intro) + '</p><div class="stp"><div class="sn"></div><p class="stext"></p></div><div class="sprog"><i></i></div><div class="sbtns"><button type="button" data-prev>← Back</button><span class="scount"></span><button type="button" data-next class="pri">Next step →</button></div><button type="button" class="lnk" data-all>Show all steps</button><ol hidden>' + l.walk.steps.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ol></div>";
     if (l.faq) h += '<h2 id="j-faq">❓ Questions people ask</h2>' + l.faq.map(function (f) { return '<details class="card rec"><summary><b>' + esc(f.q) + "</b></summary><p>" + esc(f.a) + "</p></details>"; }).join("");
     if (l.bridge && l.bridge.next) h += '<div class="bridge nx"><small>NEXT ▶</small><p>' + esc(l.bridge.next) + "</p></div>";
     h += '<button class="btn big" id="doneBtn"></button>' + lessonFoot(l);
-    el.innerHTML = h; wire(el);
+    el.innerHTML = h; wire(el); enhance(el);
+    var mgb = el.querySelector("#mgBtn"); if (mgb) mgb.onclick = function () { var bx = el.querySelector("#mgBox"); bx.hidden = false; mgb.textContent = "🎮 Play again"; matchGame(bx, l.jargon); };
     el.querySelectorAll("[data-j]").forEach(function (b) { b.onclick = function () { var t = el.querySelector("#" + b.dataset.j); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); }; });
     var fig = el.querySelector(".lesson-img");
     if (fig) fig.onclick = function () { var lb = document.getElementById("lightbox"); lb.querySelector("img").src = fig.src; lb.hidden = false; };
