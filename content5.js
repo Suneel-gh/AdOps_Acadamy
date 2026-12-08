@@ -3,7 +3,7 @@
   var M = window.MODULES;
   var m = M.filter(function (x) { return x.id === "i2"; })[0];
   delete m.coming;
-  m.title = "Programmatic Buying (Weeks 11-12)";
+  m.title = "Programmatic Buying";
 
   m.lessons = [
     /* ================= WEEK 11 ================= */

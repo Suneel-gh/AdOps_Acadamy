@@ -4,8 +4,8 @@
   function mod(id) { return M.filter(function (x) { return x.id === id; })[0]; }
   var sell = mod("i3"), meas = mod("i4");
   delete sell.coming; delete meas.coming;
-  sell.title = "Programmatic Selling (Week 13)";
-  meas.title = "Measurement & Analytics (Week 14)";
+  sell.title = "Programmatic Selling";
+  meas.title = "Measurement & Analytics";
 
   sell.lessons = [
     /* ================= WEEK 13 ================= */

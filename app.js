@@ -1,15 +1,15 @@
 (function () {
   "use strict";
-  var TRACKS = window.TRACKS, MODULES = window.MODULES, EXTRA = window.EXTRA_GLOSSARY;
+  var TRACKS = window.TRACKS, MODULES = window.MODULES, EXTRA = window.EXTRA_GLOSSARY, CH = window.CHAPTERS, TOPICS = window.TOPICS;
   var app = document.getElementById("app");
   var backBtn = document.getElementById("backBtn");
   var KEY = "adtech_academy_v1";
   var state = load();
   var history_ = [];
-  var curTrack = "entry";
+  var curTab = "home";
 
   function load() {
-    var base = { done: {}, scores: {}, cards: {}, weeks: {}, start: "" };
+    var base = { done: {}, scores: {}, cards: {}, weeks: {}, start: "", recent: [] };
     try { var s = JSON.parse(localStorage.getItem(KEY)) || {}; for (var k in base) { if (!s[k]) s[k] = base[k]; } return s; }
     catch (e) { return base; }
   }
@@ -17,8 +17,13 @@
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
 
   var LESSONS = [];
-  MODULES.forEach(function (m) { m.lessons.forEach(function (l) { l._m = m; LESSONS.push(l); }); });
+  MODULES.forEach(function (m, i) { m._n = i + 1; m.lessons.forEach(function (l) { l._m = m; LESSONS.push(l); }); });
   function lessonById(id) { return LESSONS.filter(function (l) { return l.id === id; })[0]; }
+  function moduleById(id) { return MODULES.filter(function (m) { return m.id === id; })[0]; }
+  function trackBy(id) { return TRACKS.filter(function (t) { return t.id === id; })[0]; }
+  function topicsOf(lid) { return TOPICS.filter(function (t) { return t.lessons.indexOf(lid) > -1; }); }
+  function modDone(m) { return m.lessons.filter(function (l) { return state.done[l.id]; }).length; }
+  function chTitle(m) { return (CH[m.id] && CH[m.id].title) || m.title; }
 
   function glossary() {
     var map = {};
@@ -26,20 +31,21 @@
     EXTRA.forEach(function (j) { var k = j.t.toLowerCase(); if (!map[k]) map[k] = { t: j.t, d: j.d }; });
     return Object.keys(map).sort().map(function (k) { return map[k]; });
   }
-
   function trackProgress(tid) {
     var ls = LESSONS.filter(function (l) { return l._m.track === tid; });
     var d = ls.filter(function (l) { return state.done[l.id]; }).length;
     return { done: d, total: ls.length, pct: ls.length ? Math.round(d / ls.length * 100) : 0 };
   }
+  function nextLesson() { return LESSONS.filter(function (l) { return !state.done[l.id]; })[0]; }
 
   /* ---------- navigation ---------- */
+  var TABOF = { home: "home", chapter: "home", topics: "topics", topic: "topics", practice: "practice", me: "me", plan: "me" };
   function go(view, arg, push) {
     if (push !== false) history_.push({ view: view, arg: arg });
     backBtn.hidden = history_.length < 2;
-    var tabs = { home: "home", lesson: "home", plan: "plan", review: "review", glossary: "glossary", progress: "progress" };
-    document.querySelectorAll(".tabs button").forEach(function (b) { b.classList.toggle("on", b.dataset.go === tabs[view]); });
-    var fn = { home: vHome, lesson: vLesson, plan: vPlan, review: vReview, glossary: vGlossary, progress: vProgress }[view] || vHome;
+    if (view !== "lesson") curTab = TABOF[view] || "home";
+    document.querySelectorAll(".tabs button").forEach(function (b) { b.classList.toggle("on", b.dataset.go === curTab); });
+    var fn = { home: vHome, chapter: vChapter, lesson: vLesson, topics: vTopics, topic: vTopic, practice: vPractice, me: vMe, plan: vPlan }[view] || vHome;
     app.innerHTML = "";
     var wrap = document.createElement("div"); wrap.className = "fade"; app.appendChild(wrap);
     fn(wrap, arg);
@@ -48,65 +54,152 @@
   backBtn.onclick = function () { history_.pop(); var p = history_[history_.length - 1]; if (p) go(p.view, p.arg, false); backBtn.hidden = history_.length < 2; };
   document.getElementById("brand").onclick = function () { history_ = []; go("home"); };
   document.querySelectorAll(".tabs button").forEach(function (b) { b.onclick = function () { history_ = []; go(b.dataset.go); }; });
+  function wire(el) {
+    el.querySelectorAll("[data-l]").forEach(function (b) { b.onclick = function (e) { e.preventDefault(); go("lesson", b.dataset.l); }; });
+    el.querySelectorAll("[data-ch]").forEach(function (b) { b.onclick = function () { go("chapter", b.dataset.ch); }; });
+    el.querySelectorAll("[data-tp]").forEach(function (b) { b.onclick = function () { go("topic", b.dataset.tp); }; });
+    el.querySelectorAll("[data-search]").forEach(function (b) { b.onclick = openSearch; });
+  }
+  function searchBar(txt) { return '<button class="sbar" data-search="1"><span>🔍</span> ' + (txt || "Search any topic, term or lesson") + "</button>"; }
+  function ring(p) { return '<span class="ring" style="--p:' + p + '"><b>' + p + "%</b></span>"; }
+  function lessonRow(l, num) {
+    return '<button class="lesson-row" data-l="' + l.id + '"><img class="th" loading="lazy" src="images/' + l.img + '" alt=""><span class="meta"><b>' + (num ? '<em class="num">' + num + "</em>" : "") + l.emoji + " " + esc(l.title) + '</b><small class="mut">' + (l.lab ? "🧪 Lab · " : "") + l.time + ' min</small></span><span class="chk ' + (state.done[l.id] ? "done" : "") + '">' + (state.done[l.id] ? "✓" : "") + "</span></button>";
+  }
 
-  /* ---------- home ---------- */
-  function vHome(el, arg) {
-    if (arg && arg.track) curTrack = arg.track;
-    var t = TRACKS.filter(function (x) { return x.id === curTrack; })[0];
-    var tp = trackProgress(curTrack);
-    var next = LESSONS.filter(function (l) { return !state.done[l.id]; })[0];
-    var h = '<div class="hero"><h1>Learn the ad ecosystem</h1><p>Ad ops, programmatic, publishers, brands, retailers and digital marketing. From entry level to professional.</p><button class="btn" id="planGo" style="margin-top:8px">📅 32-week plan</button>';
-    if (next) h += '<button class="btn alt" data-l="' + next.id + '" style="margin-top:8px">▶ ' + (Object.keys(state.done).length ? "Continue: " : "Start: ") + esc(next.title) + '</button>';
-    h += '</div><div class="pills">';
-    TRACKS.forEach(function (x) { h += '<button class="pill ' + (x.id === curTrack ? "on" : "") + '" data-t="' + x.id + '">' + x.emoji + " " + x.name + "</button>"; });
-    h += "</div>";
-    var gl = glossary(), dayN = Math.floor(Date.now() / 86400000), dt = gl[dayN % gl.length];
-    h += '<div class="daily"><small>📚 TERM OF THE DAY</small><b>' + esc(dt.t) + "</b><p>" + esc(dt.d) + "</p></div>";
-    h += '<div class="card"><b>' + t.emoji + " " + t.name + " track · " + (t.span || "") + "</b><p class='mut'>" + esc(t.blurb) + '</p><div class="bar dark"><i style="width:' + tp.pct + '%"></i></div><small class="mut">' + (tp.total ? tp.done + " of " + tp.total + " lessons done" : "Lessons for this track come in later rounds. The full syllabus is in the Plan tab.") + "</small></div>";
-    MODULES.filter(function (m) { return m.track === curTrack; }).forEach(function (m) {
-      var md = m.lessons.filter(function (l) { return state.done[l.id]; }).length;
-      h += '<div class="mhead" style="--c:' + t.color + '"><span class="mem">' + m.emoji + '</span><div><b>' + esc(m.title) + '</b><small>' + (m.lessons.length ? md + " of " + m.lessons.length + " lessons" : "Coming soon") + '</small></div></div>';
-      if (m.lessons.length) {
-        m.lessons.forEach(function (l) {
-          h += '<button class="lesson-row" data-l="' + l.id + '"><img class="th" loading="lazy" src="images/' + l.img + '" alt=""><span class="meta"><b>' + l.emoji + " " + esc(l.title) + '</b><small class="mut">' + l.time + (l.lab ? ' min lab' : ' min read') + '</small></span><span class="chk ' + (state.done[l.id] ? "done" : "") + '">' + (state.done[l.id] ? "✓" : "") + "</span></button>";
-        });
-      } else {
-        h += '<div class="card soon"><span class="badge">Next round</span><ul>' + (m.coming || []).map(function (c) { return "<li>" + esc(c) + "</li>"; }).join("") + "</ul></div>";
-      }
+  /* ---------- journey (home) ---------- */
+  function vHome(el) {
+    var nx = nextLesson(), started = Object.keys(state.done).length > 0;
+    var total = LESSONS.length, done = Object.keys(state.done).length, pct = total ? Math.round(done / total * 100) : 0;
+    var h = '<div class="hero2"><small>' + (started ? "WELCOME BACK" : "YOUR STORY STARTS HERE") + "</small><h1>" + (started ? "Pick up where you left off" : "From first day to ad ops pro") + "</h1>";
+    if (nx) {
+      h += '<button class="cont" data-l="' + nx.id + '"><img src="images/' + nx.img + '" alt=""><span><small>' + esc("Chapter " + nx._m._n + " · " + chTitle(nx._m)) + "</small><b>" + nx.emoji + " " + esc(nx.title) + "</b><i>▶ " + (started ? "Continue" : "Start") + " · " + nx.time + " min</i></span></button>";
+    } else {
+      h += "<p>You have finished everything available so far. Revisit any topic in the Topics tab.</p>";
+    }
+    h += '<div class="bar"><i style="width:' + pct + '%"></i></div><small>' + done + " of " + total + " lessons and labs done</small></div>";
+    h += searchBar();
+    var curId = nx ? nx._m.id : "";
+    TRACKS.forEach(function (t) {
+      var mods = MODULES.filter(function (m) { return m.track === t.id; }), tp = trackProgress(t.id);
+      var open = mods.some(function (m) { return m.id === curId; });
+      h += '<details class="level"' + (open ? " open" : "") + ' style="--c:' + t.color + '"><summary><span class="lem">' + t.emoji + '</span><span class="lt"><b>' + esc(t.name) + " level</b><small>" + esc(t.blurb) + '</small></span>' + (tp.total ? ring(tp.pct) : '<span class="soonb">Soon</span>') + '</summary><div class="path">';
+      mods.forEach(function (m) {
+        var c = CH[m.id] || {}, md = modDone(m), soon = !m.lessons.length, full = m.lessons.length && md === m.lessons.length, cur = m.id === curId;
+        h += '<button class="node ' + (soon ? "soon" : full ? "full" : cur ? "cur" : "") + '" data-ch="' + m.id + '"><span class="dot">' + (full ? "✓" : m._n) + '</span><span class="ntxt"><b>' + m.emoji + " " + esc(chTitle(m)) + "</b><small>" + (soon ? "Coming soon" : md + " of " + m.lessons.length + " done") + '</small></span><span class="chev">›</span></button>';
+      });
+      h += "</div></details>";
     });
+    var gl = glossary(), dt = gl[Math.floor(Date.now() / 86400000) % gl.length];
+    h += '<div class="daily"><small>📚 TERM OF THE DAY</small><b>' + esc(dt.t) + "</b><p>" + esc(dt.d) + "</p></div>";
+    el.innerHTML = h; wire(el);
+  }
+
+  /* ---------- chapter ---------- */
+  function vChapter(el, id) {
+    var m = moduleById(id), c = CH[id] || {}, t = trackBy(m.track), md = modDone(m), i = MODULES.indexOf(m);
+    var h = '<span class="badge" style="background:' + t.color + ';color:#0f172a">' + t.emoji + " " + esc(t.name) + " · Chapter " + m._n + "</span><h1>" + m.emoji + " " + esc(chTitle(m)) + "</h1>";
+    if (c.scene) h += '<div class="scene"><small>THE STORY</small><p>' + esc(c.scene) + "</p></div>";
+    h += '<div class="sec"><h3>In this chapter</h3><ul>' + (c.learn || m.coming || []).map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></div>";
+    if (m.lessons.length) {
+      h += '<div class="bar dark"><i style="width:' + Math.round(md / m.lessons.length * 100) + '%"></i></div><small class="mut">' + md + " of " + m.lessons.length + " done</small>";
+      m.lessons.forEach(function (l, k) { h += lessonRow(l, k + 1); });
+    } else {
+      h += '<div class="card soon"><span class="badge">Coming soon</span><p class="mut">This chapter is being written. The outline above shows what it will cover.</p></div>';
+    }
+    var prev = MODULES[i - 1], next = MODULES[i + 1];
+    h += '<div class="pn">' + (prev ? '<button class="btn alt" data-ch="' + prev.id + '">← ' + esc(chTitle(prev)) + "</button>" : "") + (next ? '<button class="btn alt" data-ch="' + next.id + '">' + esc(chTitle(next)) + " →</button>" : "") + "</div>";
+    el.innerHTML = h; wire(el);
+  }
+
+  /* ---------- topics (recall library) ---------- */
+  var topicsSub = "topics";
+  function vTopics(el, arg) {
+    if (arg && arg.sub) topicsSub = arg.sub;
+    var h = '<div class="seg"><button data-s="topics" class="' + (topicsSub === "topics" ? "on" : "") + '">📚 Topics</button><button data-s="terms" class="' + (topicsSub === "terms" ? "on" : "") + '">📖 Terms A–Z</button></div>';
+    if (topicsSub === "terms") { el.innerHTML = h + '<div id="tm"></div>'; vTerms(el.querySelector("#tm")); }
+    else {
+      h += "<h1>Find anything fast</h1><p class='mut'>Pick a topic for a cheat sheet and every lesson on it, or search.</p>" + searchBar();
+      var rec = (state.recent || []).map(lessonById).filter(Boolean);
+      if (rec.length) h += "<h2>🕘 Recently opened</h2>" + rec.slice(0, 4).map(function (l) { return lessonRow(l); }).join("");
+      h += "<h2>Browse by topic</h2><div class='tgrid'>" + TOPICS.map(function (t) {
+        return '<button class="tcard" data-tp="' + t.id + '" style="--c:' + t.color + '"><span class="te">' + t.emoji + "</span><b>" + esc(t.name) + "</b><small>" + t.lessons.length + " lessons and labs</small></button>";
+      }).join("") + "</div>";
+      el.innerHTML = h;
+    }
+    el.querySelectorAll(".seg [data-s]").forEach(function (b) { b.onclick = function () { topicsSub = b.dataset.s; go("topics", { sub: topicsSub }, false); }; });
+    wire(el);
+  }
+  function vTerms(el) {
+    var g = glossary(), letters = {};
+    g.forEach(function (x) { letters[x.t[0].toUpperCase()] = 1; });
+    var h = "<h1>Terms A–Z</h1><p class='mut'>" + g.length + " terms.</p><input id='tf' class='filter' type='search' placeholder='Filter terms…' autocomplete='off'><div class='az'>" + Object.keys(letters).sort().map(function (c) { return '<button data-a="' + c + '">' + c + "</button>"; }).join("") + "</div><div id='tl'></div>";
     el.innerHTML = h;
-    el.querySelectorAll("[data-l]").forEach(function (b) { b.onclick = function () { go("lesson", b.dataset.l); }; });
-    var pgo = el.querySelector("#planGo"); if (pgo) pgo.onclick = function () { history_ = []; go("plan"); };
-    el.querySelectorAll("[data-t]").forEach(function (b) { b.onclick = function () { curTrack = b.dataset.t; go("home", { track: curTrack }, false); history_[history_.length - 1] = { view: "home", arg: { track: curTrack } }; }; });
+    var tl = el.querySelector("#tl");
+    function draw(q) {
+      var cur = "", o = "";
+      g.forEach(function (x) {
+        if (q && (x.t + " " + x.d).toLowerCase().indexOf(q) < 0) return;
+        var c = x.t[0].toUpperCase();
+        if (!q && c !== cur) { cur = c; o += '<h2 id="g' + c + '">' + c + "</h2>"; }
+        o += '<div class="term" style="margin:8px 0"><b>' + esc(x.t) + "</b><br>" + esc(x.d) + (x.l ? '<br><a href="#" data-l="' + x.l + '" style="color:#a5b4fc">Open lesson →</a>' : "") + "</div>";
+      });
+      tl.innerHTML = o || "<p class='mut'>No matching terms.</p>"; wire(tl);
+    }
+    draw("");
+    el.querySelector("#tf").oninput = function () { draw(this.value.trim().toLowerCase()); };
+    el.querySelectorAll("[data-a]").forEach(function (b) { b.onclick = function () { el.querySelector("#tf").value = ""; draw(""); var t = el.querySelector("#g" + b.dataset.a); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); }; });
+  }
+  function vTopic(el, id) {
+    var t = TOPICS.filter(function (x) { return x.id === id; })[0];
+    var ls = t.lessons.map(lessonById).filter(Boolean);
+    var h = '<span class="badge" style="background:' + t.color + ';color:#0f172a">Topic</span><h1>' + t.emoji + " " + esc(t.name) + "</h1><p class='intro'>" + esc(t.blurb) + "</p>";
+    h += '<button class="btn big" data-quiz="' + t.id + '">🧩 Test me on this topic</button>';
+    h += "<h2>📖 Lessons and labs</h2>";
+    TRACKS.forEach(function (tr) {
+      var g = ls.filter(function (l) { return l._m.track === tr.id; });
+      if (!g.length) return;
+      h += '<div class="lvl" style="--c:' + tr.color + '">' + tr.emoji + " " + esc(tr.name) + "</div>" + g.map(function (l) { return lessonRow(l); }).join("");
+    });
+    var recap = ls.filter(function (l) { return !l.lab && l.takeaways; });
+    if (recap.length) h += "<h2>⚡ Quick recap</h2>" + recap.map(function (l) { return '<details class="card rec"><summary><b>' + l.emoji + " " + esc(l.title) + "</b></summary><ul>" + l.takeaways.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + '</ul><button class="btn alt" data-l="' + l.id + '">Open lesson →</button></details>'; }).join("");
+    var seen = {}, terms = [];
+    ls.forEach(function (l) { (l.jargon || []).forEach(function (j) { if (!seen[j.t.toLowerCase()]) { seen[j.t.toLowerCase()] = 1; terms.push(j); } }); });
+    if (terms.length) h += "<h2>🔑 Key terms (" + terms.length + ")</h2><details class='card'><summary>Show all terms for this topic</summary>" + terms.map(function (j) { return '<div class="term" style="margin:8px 0"><b>' + esc(j.t) + "</b><br>" + esc(j.d) + "</div>"; }).join("") + "</details>";
+    el.innerHTML = h; wire(el);
+    var q = el.querySelector("[data-quiz]"); if (q) q.onclick = function () { go("practice", { sub: "quiz", topic: t.id }); };
   }
 
   /* ---------- lesson ---------- */
   function vLesson(el, id) {
     var l = lessonById(id);
+    state.recent = [l.id].concat((state.recent || []).filter(function (x) { return x !== l.id; })).slice(0, 8); save();
     if (l.lab) return vLab(el, l);
-    var h = '<span class="badge">' + esc(l._m.title) + " · " + l.time + " min</span><h1>" + l.emoji + " " + esc(l.title) + "</h1>";
+    var m = l._m, k = m.lessons.indexOf(l);
+    var jumps = [["⚡ Recap", "j-take"], ["🖼 Diagram", "j-fig"]];
+    l.sections.forEach(function (s, i) { jumps.push([s.h, "j-s" + i]); });
+    jumps.push(["🔑 Terms", "j-terms"], ["💡 Example", "j-ex"], ["✅ Quiz", "j-quiz"]);
+    var h = '<button class="crumb" data-ch="' + m.id + '">Chapter ' + m._n + " · " + esc(chTitle(m)) + " · Lesson " + (k + 1) + " of " + m.lessons.length + "</button><h1>" + l.emoji + " " + esc(l.title) + "</h1>";
     h += '<p class="intro">' + esc(l.intro) + "</p>";
-    if (l.takeaways) h += '<div class="take"><b>⚡ In 30 seconds</b><ul>' + l.takeaways.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></div>";
-    h += '<figure class="fig"><img class="lesson-img" src="images/' + l.img + '" alt="' + esc(l.title) + ' diagram"><figcaption>Tap the diagram to zoom</figcaption></figure>';
+    h += '<div class="jump">' + jumps.map(function (j) { return '<button data-j="' + j[1] + '">' + esc(j[0]) + "</button>"; }).join("") + "</div>";
+    if (l.takeaways) h += '<div class="take" id="j-take"><b>⚡ In 30 seconds</b><ul>' + l.takeaways.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></div>";
+    h += '<figure class="fig" id="j-fig"><img class="lesson-img" src="images/' + l.img + '" alt="' + esc(l.title) + ' diagram"><figcaption>Tap the diagram to zoom</figcaption></figure>';
     if (l.analogy) h += '<div class="analogy"><b>🧠 Think of it like this</b><p>' + esc(l.analogy) + "</p></div>";
-    l.sections.forEach(function (s) {
-      h += '<div class="sec"><h3>' + esc(s.h) + "</h3>";
+    l.sections.forEach(function (s, i) {
+      h += '<div class="sec" id="j-s' + i + '"><h3>' + esc(s.h) + "</h3>";
       if (s.p) h += "<p>" + esc(s.p) + "</p>";
       if (s.list) h += "<ul>" + s.list.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>";
       h += "</div>";
     });
     if (l.tip) h += '<div class="tipbox"><b>💡 Pro tip</b><p>' + esc(l.tip) + "</p></div>";
     if (l.mistake) h += '<div class="mistakebox"><b>⚠️ Common mistake</b><p>' + esc(l.mistake) + "</p></div>";
-    h += "<h2>🔑 Key terms</h2><div class='jargon'>" + l.jargon.map(function (j) { return '<div class="term"><b>' + esc(j.t) + "</b><br>" + esc(j.d) + "</div>"; }).join("") + "</div>";
-    h += '<h2>💡 Real example</h2><div class="example"><p>' + esc(l.example) + "</p></div>";
-    h += "<h2>✅ Check yourself</h2><div id='qs'></div>";
-    h += '<div id="doneArea"></div>';
-    el.innerHTML = h;
+    h += "<h2 id='j-terms'>🔑 Key terms</h2><div class='jargon'>" + l.jargon.map(function (j) { return '<div class="term"><b>' + esc(j.t) + "</b><br>" + esc(j.d) + "</div>"; }).join("") + "</div>";
+    h += '<h2 id="j-ex">💡 Real example</h2><div class="example"><p>' + esc(l.example) + "</p></div>";
+    h += "<h2 id='j-quiz'>✅ Check yourself</h2><div id='qs'></div>";
+    h += '<div id="doneArea"></div>' + lessonFoot(l);
+    el.innerHTML = h; wire(el);
+    el.querySelectorAll("[data-j]").forEach(function (b) { b.onclick = function () { var t = el.querySelector("#" + b.dataset.j); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); }; });
     var fig = el.querySelector(".lesson-img");
-    if (fig) fig.onclick = function () {
-      var lb = document.getElementById("lightbox");
-      lb.querySelector("img").src = fig.src; lb.hidden = false;
-    };
+    if (fig) fig.onclick = function () { var lb = document.getElementById("lightbox"); lb.querySelector("img").src = fig.src; lb.hidden = false; };
     var correct = 0, answered = 0;
     var qs = el.querySelector("#qs");
     l.check.forEach(function (q, qi) {
@@ -127,47 +220,38 @@
     });
     function finish() {
       state.done[l.id] = true; state.scores[l.id] = correct + "/" + l.check.length; save();
-      var idx = LESSONS.indexOf(l), n = LESSONS[idx + 1];
-      var area = el.querySelector("#doneArea");
-      area.innerHTML = '<div class="card"><b>🎉 Lesson complete: ' + correct + "/" + l.check.length + "</b></div>" + (n ? '<button class="btn big" id="nextL">Next: ' + esc(n.title) + " →</button>" : "") + '<button class="btn alt big" id="homeL">Back to lessons</button>';
-      var nb = area.querySelector("#nextL"); if (nb) nb.onclick = function () { go("lesson", n.id); };
-      area.querySelector("#homeL").onclick = function () { history_ = []; go("home"); };
+      el.querySelector("#doneArea").innerHTML = '<div class="card"><b>🎉 Lesson complete: ' + correct + "/" + l.check.length + "</b></div>";
     }
-    if (state.done[l.id]) {
-      el.querySelector("#doneArea").innerHTML = '<div class="card"><b>✓ Completed</b> <span class="mut">(last score ' + (state.scores[l.id] || "-") + ")</span></div>";
-    }
+    if (state.done[l.id]) el.querySelector("#doneArea").innerHTML = '<div class="card"><b>✓ Completed</b> <span class="mut">(last score ' + (state.scores[l.id] || "-") + ")</span></div>";
+  }
+  // Footer shared by lessons and labs: previous/next inside the chapter, back to chapter, related topics
+  function lessonFoot(l) {
+    var m = l._m, k = m.lessons.indexOf(l), p = m.lessons[k - 1], n = m.lessons[k + 1];
+    var nextCh = MODULES[MODULES.indexOf(m) + 1];
+    var h = '<div class="pn">' + (p ? '<button class="btn alt" data-l="' + p.id + '">← ' + esc(p.title) + "</button>" : "");
+    if (n) h += '<button class="btn" data-l="' + n.id + '" id="nextL">Next: ' + esc(n.title) + " →</button>";
+    else if (nextCh) h += '<button class="btn" data-ch="' + nextCh.id + '" id="nextL">Next chapter: ' + esc(chTitle(nextCh)) + " →</button>";
+    h += '</div><button class="btn alt big" data-ch="' + m.id + '" id="homeL">Back to chapter</button>';
+    var ts = topicsOf(l.id);
+    if (ts.length) h += '<div class="rel"><small class="mut">Also found in topics</small><div>' + ts.map(function (t) { return '<button class="chip" data-tp="' + t.id + '">' + t.emoji + " " + esc(t.name) + "</button>"; }).join("") + "</div></div>";
+    return h;
   }
 
-  /* ---------- glossary ---------- */
-  function vGlossary(el, letter) {
-    var g = glossary(), letters = {};
-    g.forEach(function (x) { letters[x.t[0].toUpperCase()] = 1; });
-    var h = "<h1>📖 Glossary</h1><p class='mut'>" + g.length + " terms. Tap a letter to jump.</p><div class='az'>" + Object.keys(letters).sort().map(function (c) { return '<button data-a="' + c + '">' + c + "</button>"; }).join("") + "</div>";
-    var cur = "";
-    g.forEach(function (x) {
-      var c = x.t[0].toUpperCase();
-      if (c !== cur) { cur = c; h += '<h2 id="g' + c + '">' + c + "</h2>"; }
-      h += '<div class="term" style="margin:8px 0"><b>' + esc(x.t) + "</b><br>" + esc(x.d) + (x.l ? '<br><a href="#" data-l="' + x.l + '" style="color:#a5b4fc">Open lesson →</a>' : "") + "</div>";
-    });
-    el.innerHTML = h;
-    el.querySelectorAll("[data-a]").forEach(function (b) { b.onclick = function () { var t = el.querySelector("#g" + b.dataset.a); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); }; });
-    el.querySelectorAll("a[data-l]").forEach(function (a) { a.onclick = function (e) { e.preventDefault(); go("lesson", a.dataset.l); }; });
-  }
-
-  /* ---------- quiz (mixed) ---------- */
-  function vQuiz(el) {
-    var pool = [];
-    LESSONS.forEach(function (l) { l.check.forEach(function (q) { pool.push(q); }); });
+  /* ---------- quiz (mixed or by topic) ---------- */
+  function vQuiz(el, topicId) {
+    var pool = [], tp = topicId && TOPICS.filter(function (x) { return x.id === topicId; })[0];
+    var src = tp ? tp.lessons.map(lessonById).filter(Boolean) : LESSONS;
+    src.forEach(function (l) { l.check.forEach(function (q) { pool.push(q); }); });
     pool.sort(function () { return Math.random() - 0.5; });
-    var qs = pool.slice(0, 10), i = 0, score = 0;
+    var qs = pool.slice(0, 10), i = 0, score = 0, title = tp ? tp.emoji + " " + tp.name : "🧩 Mixed quiz";
     function show() {
       if (i >= qs.length) {
-        el.innerHTML = '<div class="hero"><h1>Score: ' + score + "/" + qs.length + '</h1><p>' + (score >= qs.length * 0.8 ? "Excellent." : score >= qs.length * 0.5 ? "Solid. Review the weak spots." : "Revisit the lessons and retry.") + '</p></div><button class="btn big" id="again">Try another set</button>';
-        el.querySelector("#again").onclick = function () { go("review", { sub: "quiz" }, false); };
-        return;
+        el.innerHTML = '<div class="hero"><h1>Score: ' + score + "/" + qs.length + '</h1><p>' + (score >= qs.length * 0.8 ? "Excellent." : score >= qs.length * 0.5 ? "Solid. Review the weak spots." : "Revisit the lessons and retry.") + '</p></div><button class="btn big" id="again">Try another set</button>' + (tp ? '<button class="btn alt big" data-tp="' + tp.id + '">Back to topic</button>' : "");
+        el.querySelector("#again").onclick = function () { go("practice", { sub: "quiz", topic: topicId }, false); };
+        wire(el); return;
       }
       var q = qs[i];
-      el.innerHTML = "<h1>🧩 Mixed quiz</h1><p class='mut'>Question " + (i + 1) + " of " + qs.length + "</p><div class='bar dark'><i style='width:" + (i / qs.length * 100) + "%'></i></div>";
+      el.innerHTML = "<h1>" + esc(title) + "</h1><p class='mut'>Question " + (i + 1) + " of " + qs.length + "</p><div class='bar dark'><i style='width:" + (i / qs.length * 100) + "%'></i></div>";
       var d = document.createElement("div"); d.className = "q"; d.innerHTML = "<b>" + esc(q.q) + "</b>";
       q.o.forEach(function (o, oi) {
         var b = document.createElement("button"); b.className = "opt"; b.textContent = o;
@@ -210,8 +294,8 @@
     if (l.table) {
       h += '<div class="tblw"><table><thead><tr>' + l.table.head.map(function (c) { return "<th>" + esc(c) + "</th>"; }).join("") + "</tr></thead><tbody>" + l.table.rows.map(function (r) { return "<tr>" + r.map(function (c) { return "<td>" + esc(c) + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table></div>";
     }
-    h += "<h2>Your tasks</h2><div id='steps'></div><div id='doneArea'></div>";
-    el.innerHTML = h;
+    h += "<h2>Your tasks</h2><div id='steps'></div><div id='doneArea'></div>" + lessonFoot(l);
+    el.innerHTML = h; wire(el);
     var stepsEl = el.querySelector("#steps"), area = el.querySelector("#doneArea");
     var graded = l.steps.filter(function (s) { return s.type !== "open"; }).length;
     var right = 0, finished = 0;
@@ -221,9 +305,7 @@
       if (finished < l.steps.length) return;
       state.done[l.id] = true; state.scores[l.id] = right + "/" + graded; save();
       var n = LESSONS[LESSONS.indexOf(l) + 1];
-      area.innerHTML = '<div class="card"><b>🎉 Lab complete: ' + right + "/" + graded + " graded tasks correct</b></div>" + (n ? '<button class="btn big" id="nextL">Next: ' + esc(n.title) + " →</button>" : "") + '<button class="btn alt big" id="homeL">Back to lessons</button>';
-      var nb = area.querySelector("#nextL"); if (nb) nb.onclick = function () { go("lesson", n.id); };
-      area.querySelector("#homeL").onclick = function () { history_ = []; go("home"); };
+      area.innerHTML = '<div class="card"><b>🎉 Lab complete: ' + right + "/" + graded + " graded tasks correct</b></div>";
     }
     function why(d, ok, text, cls) {
       var w = document.createElement("div"); w.className = "why " + (cls || (ok ? "okw" : "badw")); w.textContent = text; d.appendChild(w);
@@ -265,20 +347,16 @@
 
   /* ---------- 32-week plan ---------- */
   function weekBy(n) { return window.WEEKS.filter(function (w) { return w.n === +n; })[0]; }
-  function trackBy(id) { return TRACKS.filter(function (t) { return t.id === id; })[0]; }
   function curWeek() {
     if (!state.start) return 0;
     var t0 = new Date(state.start + "T00:00:00").getTime();
     if (isNaN(t0)) return 0;
     return Math.max(1, Math.min(32, Math.floor((Date.now() - t0) / 604800000) + 1));
   }
-  function lessonRow(l) {
-    return '<button class="lesson-row" data-l="' + l.id + '"><img class="th" loading="lazy" src="images/' + l.img + '" alt=""><span class="meta"><b>' + l.emoji + " " + esc(l.title) + '</b><small class="mut">' + l.time + (l.lab ? " min lab" : " min read") + '</small></span><span class="chk ' + (state.done[l.id] ? "done" : "") + '">' + (state.done[l.id] ? "✓" : "") + "</span></button>";
-  }
   function vPlan(el, arg) {
     if (arg && arg.week) return vWeek(el, arg.week);
     var cw = curWeek();
-    var h = "<h1>📅 32-week plan</h1><p class='mut'>8 months, 4 tracks, about 8 hours a day. Set your start date and the app shows which week you are in.</p>";
+    var h = "<h1>📅 Weekly planner</h1><p class='mut'>Optional. Set a start date and the app suggests what to study each week, at your own pace.</p>";
     h += '<div class="card"><label class="mut" for="planStart">Start date</label><input type="date" id="planStart" class="dateinp" value="' + esc(state.start || "") + '">' + (cw ? '<button class="btn big" id="cwBtn" style="margin-top:10px">▶ Week ' + cw + ": " + esc(weekBy(cw).title) + "</button>" : "") + "</div>";
     h += "<h2>⏱ A typical 8-hour day</h2>" + window.DAY_PLAN.map(function (x) { return '<div class="term" style="margin:8px 0"><b>' + esc(x.t) + " · " + esc(x.n) + "</b><br>" + esc(x.d) + "</div>"; }).join("");
     h += '<div class="card"><b>Weekly rhythm</b><ul>' + window.WEEK_RULES.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></div>";
@@ -313,16 +391,75 @@
     var nw = el.querySelector("#nextW"); if (nw) nw.onclick = function () { go("plan", { week: w.n + 1 }); };
   }
 
-  /* ---------- review hub: flashcards, quiz, calculator ---------- */
-  var reviewSub = "cards";
-  function vReview(el, arg) {
-    if (arg && arg.sub) reviewSub = arg.sub;
-    var subs = [["cards", "🃏 Flashcards"], ["quiz", "🧩 Quiz"], ["tools", "🧮 Calculator"]];
-    el.innerHTML = '<div class="pills" style="padding-top:0">' + subs.map(function (s) { return '<button class="pill ' + (s[0] === reviewSub ? "on" : "") + '" data-s="' + s[0] + '">' + s[1] + "</button>"; }).join("") + '</div><div id="rv"></div>';
+
+  /* ---------- practice hub ---------- */
+  var practiceSub = "cards";
+  function vPractice(el, arg) {
+    var topic = null;
+    if (arg && arg.sub) { practiceSub = arg.sub; topic = arg.topic || null; }
+    var subs = [["cards", "🃏 Flashcards"], ["quiz", "🧩 Quiz"], ["labs", "🧪 Labs"], ["tools", "🧮 Calculator"]];
+    el.innerHTML = '<div class="pills" style="padding-top:0">' + subs.map(function (s) { return '<button class="pill ' + (s[0] === practiceSub ? "on" : "") + '" data-s="' + s[0] + '">' + s[1] + "</button>"; }).join("") + '</div><div id="rv"></div>';
     var box = el.querySelector("#rv");
-    ({ cards: vFlash, quiz: vQuiz, tools: vTools }[reviewSub])(box);
-    el.querySelectorAll("[data-s]").forEach(function (b) { b.onclick = function () { reviewSub = b.dataset.s; vReview(el); }; });
+    if (practiceSub === "quiz") {
+      if (topic) vQuiz(box, topic);
+      else {
+        box.innerHTML = "<h1>🧩 Quiz</h1><p class='mut'>Ten questions. Choose what to be tested on.</p><button class='btn big' data-t=''>🎲 Mixed: everything</button><div class='tgrid'>" + TOPICS.map(function (t) { return '<button class="tcard" data-t="' + t.id + '" style="--c:' + t.color + '"><span class="te">' + t.emoji + "</span><b>" + esc(t.name) + "</b></button>"; }).join("") + "</div>";
+        box.querySelectorAll("[data-t]").forEach(function (b) { b.onclick = function () { vQuiz(box, b.dataset.t || null); }; });
+      }
+    } else if (practiceSub === "labs") {
+      var h = "<h1>🧪 Labs</h1><p class='mut'>Hands-on exercises with real-looking numbers. Work them out, then check.</p>";
+      MODULES.forEach(function (m) {
+        var labs = m.lessons.filter(function (l) { return l.lab; });
+        if (!labs.length) return;
+        h += '<div class="lvl" style="--c:' + trackBy(m.track).color + '">' + m.emoji + " " + esc(chTitle(m)) + "</div>" + labs.map(function (l) { return lessonRow(l); }).join("");
+      });
+      box.innerHTML = h; wire(box);
+    } else ({ cards: vFlash, tools: vTools }[practiceSub])(box);
+    el.querySelectorAll(".pills [data-s]").forEach(function (b) { b.onclick = function () { practiceSub = b.dataset.s; vPractice(el, { sub: practiceSub }); }; });
   }
+
+  /* ---------- me ---------- */
+  function vMe(el) {
+    var done = Object.keys(state.done).length;
+    var labsDone = LESSONS.filter(function (l) { return l.lab && state.done[l.id]; }).length, labsAll = LESSONS.filter(function (l) { return l.lab; }).length;
+    var mastered = Object.keys(state.cards).filter(function (k) { return state.cards[k] >= 4; }).length;
+    var h = "<h1>👤 You</h1><div class='stat'><div><b>" + done + "/" + LESSONS.length + "</b>lessons + labs</div><div><b>" + labsDone + "/" + labsAll + "</b>labs</div><div><b>" + mastered + "</b>terms mastered</div></div>";
+    TRACKS.forEach(function (t) {
+      var p = trackProgress(t.id);
+      h += '<div class="card"><b>' + t.emoji + " " + t.name + "</b><div class='bar dark'><i style='width:" + p.pct + "%'></i></div><small class='mut'>" + (p.total ? p.done + "/" + p.total + " lessons" : "Chapters coming soon") + "</small></div>";
+    });
+    h += '<button class="lesson-row" id="goPlan"><span class="wn" style="background:#334155">📅</span><span class="meta"><b>Weekly planner</b><small class="mut">Optional: a suggested week-by-week order</small></span><span class="chev">›</span></button>';
+    h += '<button class="btn alt big" id="reset" style="margin-top:18px">Reset progress</button>';
+    el.innerHTML = h;
+    el.querySelector("#goPlan").onclick = function () { go("plan"); };
+    el.querySelector("#reset").onclick = function () { if (confirm("Reset all progress?")) { state = { done: {}, scores: {}, cards: {}, weeks: {}, start: state.start || "", recent: [] }; save(); go("me", null, false); } };
+  }
+
+  /* ---------- search ---------- */
+  var sp = document.getElementById("searchPanel"), si = document.getElementById("searchInput"), sr = document.getElementById("searchResults");
+  function openSearch() { sp.hidden = false; si.value = ""; sr.innerHTML = "<p class='mut'>Try: floor price, VAST, attribution, ads.txt…</p>"; si.focus(); }
+  document.getElementById("searchBtn").onclick = openSearch;
+  document.getElementById("searchClose").onclick = function () { sp.hidden = true; };
+  si.oninput = function () {
+    var q = si.value.trim().toLowerCase();
+    if (q.length < 2) { sr.innerHTML = ""; return; }
+    var tp = "", ls = "", ts = "", n = 0, lt = [], lb = [];
+    TOPICS.forEach(function (t) { if ((t.name + " " + t.blurb).toLowerCase().indexOf(q) > -1) { n++; tp += '<button class="hit" data-tp="' + t.id + '"><b>' + t.emoji + " " + esc(t.name) + "</b><br><small class='mut'>Topic · " + esc(t.blurb) + "</small></button>"; } });
+    LESSONS.forEach(function (l) {
+      var blob = (l.title + " " + l.intro + " " + (l.takeaways || []).join(" ") + " " + l.sections.map(function (s) { return s.h + " " + (s.p || "") + " " + (s.list || []).join(" "); }).join(" ")).toLowerCase();
+      if (blob.indexOf(q) > -1) (l.title.toLowerCase().indexOf(q) > -1 ? lt : lb).push(l);
+    });
+    lt.concat(lb).forEach(function (l) { n++; ls += '<button class="hit" data-l="' + l.id + '"><b>' + l.emoji + " " + esc(l.title) + "</b><br><small class='mut'>" + (l.lab ? "Lab" : "Lesson") + " · " + esc(chTitle(l._m)) + "</small></button>"; });
+    glossary().forEach(function (g) {
+      if ((g.t + " " + g.d).toLowerCase().indexOf(q) > -1) { n++; ts += '<button class="hit" ' + (g.l ? 'data-l="' + g.l + '"' : 'data-g="1"') + "><b>" + esc(g.t) + "</b><br><small class='mut'>" + esc(g.d) + "</small></button>"; }
+    });
+    var h = (tp ? "<h3 class='sh'>Topics</h3>" + tp : "") + (ls ? "<h3 class='sh'>Lessons</h3>" + ls : "") + (ts ? "<h3 class='sh'>Terms</h3>" + ts : "");
+    sr.innerHTML = n ? h : "<p class='mut'>No matches.</p>";
+    sr.querySelectorAll("[data-l]").forEach(function (b) { b.onclick = function () { sp.hidden = true; go("lesson", b.dataset.l); }; });
+    sr.querySelectorAll("[data-tp]").forEach(function (b) { b.onclick = function () { sp.hidden = true; go("topic", b.dataset.tp); }; });
+    sr.querySelectorAll("[data-g]").forEach(function (b) { b.onclick = function () { sp.hidden = true; history_ = []; go("topics", { sub: "terms" }); }; });
+  };
+
   function vFlash(el) {
     var g = glossary(), cards = state.cards;
     var queue = g.map(function (x) { return { c: x, r: Math.random() }; }).sort(function (a, b) { return ((cards[a.c.t] || 0) - (cards[b.c.t] || 0)) || (a.r - b.r); }).slice(0, 15).map(function (x) { return x.c; });
@@ -347,43 +484,6 @@
     }
     show();
   }
-
-  /* ---------- progress ---------- */
-  function vProgress(el) {
-    var done = Object.keys(state.done).length;
-    var labsDone = LESSONS.filter(function (l) { return l.lab && state.done[l.id]; }).length, labsAll = LESSONS.filter(function (l) { return l.lab; }).length;
-    var weeksDone = Object.keys(state.weeks).filter(function (k) { return state.weeks[k]; }).length;
-    var mastered = Object.keys(state.cards).filter(function (k) { return state.cards[k] >= 4; }).length;
-    var h = "<h1>🏅 Your progress</h1><div class='stat'><div><b>" + done + "/" + LESSONS.length + "</b>lessons + labs</div><div><b>" + weeksDone + "/32</b>weeks</div><div><b>" + mastered + "</b>terms mastered</div></div>";
-    h += "<p class='mut'>Labs completed: " + labsDone + " of " + labsAll + ". Terms in glossary: " + glossary().length + ".</p>";
-    TRACKS.forEach(function (t) {
-      var p = trackProgress(t.id);
-      h += '<div class="card"><b>' + t.emoji + " " + t.name + "</b><div class='bar dark'><i style='width:" + p.pct + "%'></i></div><small class='mut'>" + (p.total ? p.done + "/" + p.total + " lessons" : "Lessons arriving in next rounds") + "</small></div>";
-    });
-    h += '<button class="btn alt big" id="reset">Reset progress</button>';
-    el.innerHTML = h;
-    el.querySelector("#reset").onclick = function () { if (confirm("Reset all progress?")) { state = { done: {}, scores: {}, cards: {}, weeks: {}, start: state.start || "" }; save(); go("progress", null, false); } };
-  }
-
-  /* ---------- search ---------- */
-  var sp = document.getElementById("searchPanel"), si = document.getElementById("searchInput"), sr = document.getElementById("searchResults");
-  document.getElementById("searchBtn").onclick = function () { sp.hidden = false; si.value = ""; sr.innerHTML = ""; si.focus(); };
-  document.getElementById("searchClose").onclick = function () { sp.hidden = true; };
-  si.oninput = function () {
-    var q = si.value.trim().toLowerCase();
-    if (q.length < 2) { sr.innerHTML = ""; return; }
-    var h = "", n = 0;
-    LESSONS.forEach(function (l) {
-      var blob = (l.title + " " + l.intro + " " + l.sections.map(function (s) { return s.h + " " + (s.p || "") + " " + (s.list || []).join(" "); }).join(" ")).toLowerCase();
-      if (blob.indexOf(q) > -1) { n++; h += '<button class="hit" data-l="' + l.id + '"><b>' + l.emoji + " " + esc(l.title) + "</b><br><small class='mut'>Lesson · " + esc(l._m.title) + "</small></button>"; }
-    });
-    glossary().forEach(function (g) {
-      if ((g.t + " " + g.d).toLowerCase().indexOf(q) > -1) { n++; h += '<button class="hit" ' + (g.l ? 'data-l="' + g.l + '"' : 'data-g="1"') + "><b>" + esc(g.t) + "</b><br><small class='mut'>" + esc(g.d) + "</small></button>"; }
-    });
-    sr.innerHTML = n ? h : "<p class='mut'>No matches.</p>";
-    sr.querySelectorAll("[data-l]").forEach(function (b) { b.onclick = function () { sp.hidden = true; go("lesson", b.dataset.l); }; });
-    sr.querySelectorAll("[data-g]").forEach(function (b) { b.onclick = function () { sp.hidden = true; history_ = []; go("glossary"); }; });
-  };
 
   document.getElementById("lightbox").onclick = function () { this.hidden = true; };
   go("home");

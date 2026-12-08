@@ -3,7 +3,7 @@
   var M = window.MODULES;
   var m = M.filter(function (x) { return x.id === "i1"; })[0];
   delete m.coming;
-  m.title = "Ad Server Mastery (Weeks 9-10)";
+  m.title = "Ad Server Mastery";
 
   m.lessons = [
     /* ================= WEEK 9 ================= */
