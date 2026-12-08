@@ -138,3 +138,17 @@ details.card summary{cursor:pointer}details.card ul{margin:.5rem 0 0;padding-lef
 .filter{width:100%;padding:12px 14px;border-radius:12px;border:1px solid #334155;background:var(--card);color:var(--tx);font-size:1rem;margin:6px 0}
 .sh{color:#a5b4fc;margin:14px 0 2px;font-size:.8rem;letter-spacing:.1em;text-transform:uppercase}
 details.rec summary{cursor:pointer}details.rec .btn{margin-top:6px}
+
+/* ---- v8: continuity, walkthrough, chapter quiz ---- */
+.bridge{margin:12px 0;padding:10px 14px;border-radius:14px;background:#1e293b;border-left:4px solid #64748b}
+.bridge small{letter-spacing:.12em;font-size:.66rem;color:#94a3b8}.bridge p{margin:.2rem 0 0;color:#cbd5e1;font-size:.95rem}
+.bridge.nx{border-left-color:#a5b4fc;background:linear-gradient(135deg,#1e1b4b,#1e293b)}
+.walk{background:var(--card);border-radius:var(--r);padding:14px 16px;margin:10px 0}
+.walk ol{list-style:none;counter-reset:w;padding:0;margin:.6rem 0 0}
+.walk li{counter-increment:w;position:relative;padding:4px 0 12px 42px;margin:0}
+.walk li:before{content:counter(w);position:absolute;left:0;top:2px;width:28px;height:28px;border-radius:50%;background:var(--pri);display:grid;place-items:center;font-weight:700;font-size:.8rem}
+.walk li:not(:last-child):after{content:"";position:absolute;left:13px;top:32px;bottom:2px;width:2px;background:#334155}
+.qcard{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin:16px 0 4px;padding:14px;border-radius:18px;background:linear-gradient(135deg,#312e81,#1e293b);border:1px dashed #6366f1}
+.qcard.ready{border-style:solid;background:linear-gradient(135deg,#4f46e5,#7c3aed)}
+.qe{font-size:1.8rem}.qcard .meta{flex:1}.qcard .meta b{display:block}.qcard small{color:#cbd5e1}
+details.rec p{margin:.5rem 0 0;color:#cbd5e1}
