@@ -1,6 +1,6 @@
 // AdTech Academy content. Each lesson: id, title, emoji, img, time, intro, sections[], jargon[], example, check[]
 window.TRACKS = [
-  { id: "entry", name: "Entry", emoji: "🌱", color: "#34d399", blurb: "Learn the vocabulary, the players and how an ad gets from advertiser to screen." },
+  { id: "entry", name: "Beginner", emoji: "🌱", color: "#34d399", blurb: "Learn the vocabulary, the players and how an ad gets from advertiser to screen." },
   { id: "intermediate", name: "Intermediate", emoji: "🚀", color: "#818cf8", blurb: "Run campaigns: trafficking, targeting, optimisation, measurement, troubleshooting." },
   { id: "professional", name: "Professional", emoji: "🏆", color: "#f472b6", blurb: "Strategy: supply path, yield, identity, attribution models, privacy, leadership." }
 ];

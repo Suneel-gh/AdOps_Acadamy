@@ -38,6 +38,15 @@
     var d = ls.filter(function (l) { return state.done[l.id]; }).length;
     return { done: d, total: ls.length, pct: ls.length ? Math.round(d / ls.length * 100) : 0 };
   }
+  function levelDone(tid) { var p = trackProgress(tid); return p.total > 0 && p.done === p.total; }
+  function levelUnlocked(tid) { var i = TRACKS.map(function (t) { return t.id; }).indexOf(tid); return i <= 0 || levelDone(TRACKS[i - 1].id); }
+  function lockScreen(el, tid) {
+    var i = TRACKS.map(function (t) { return t.id; }).indexOf(tid), t = TRACKS[i], pv = TRACKS[i - 1], pp = trackProgress(pv.id);
+    var nx = nextLesson();
+    el.innerHTML = '<div class="lockscr"><div class="lk">🔒</div><h1>' + esc(t.name) + ' is locked</h1><p class="mut">Finish every lesson and lab in <b>' + esc(pv.name) + '</b> to unlock it. Each level builds on the one before.</p><div class="bar dark"><i style="width:' + pp.pct + '%"></i></div><p class="mut">' + esc(pv.name) + ": " + pp.done + " of " + pp.total + " done</p>" + (nx ? '<button class="btn big" data-l="' + nx.id + '">▶ Continue ' + esc(pv.name) + "</button>" : "") + "</div>";
+    wire(el);
+  }
+  function lockedLesson(l) { return !levelUnlocked(l._m.track); }
   function nextLesson() { return LESSONS.filter(function (l) { return !state.done[l.id]; })[0]; }
 
   /* ---------- navigation ---------- */
@@ -79,8 +88,8 @@
     return n;
   }
   function ltile(l, num, nxt) {
-    var d = !!state.done[l.id];
-    return '<button class="ltile' + (d ? " done" : "") + (nxt ? " nxt" : "") + '" data-l="' + l.id + '"><span class="cov"><img loading="lazy" src="images/' + l.img + '" alt=""><i class="no">' + (num || "") + "</i>" + (l.lab ? '<i class="lb">🧪 LAB</i>' : "") + '<i class="ck">' + (d ? "✓" : "") + "</i>" + (nxt ? '<i class="up">UP NEXT</i>' : "") + '</span><span class="lt2"><b>' + l.emoji + " " + esc(l.title) + "</b><small>" + l.time + " min" + (d ? " · done" : "") + "</small></span></button>";
+    var d = !!state.done[l.id], lk = lockedLesson(l);
+    return '<button class="ltile' + (lk ? " lockd" : "") + (d ? " done" : "") + (nxt ? " nxt" : "") + '" data-l="' + l.id + '"><span class="cov"><img loading="lazy" src="images/' + l.img + '" alt=""><i class="no">' + (num || "") + "</i>" + (l.lab ? '<i class="lb">🧪 LAB</i>' : "") + '<i class="ck">' + (lk ? "🔒" : d ? "✓" : "") + "</i>" + (nxt ? '<i class="up">UP NEXT</i>' : "") + '</span><span class="lt2"><b>' + l.emoji + " " + esc(l.title) + "</b><small>" + l.time + " min" + (d ? " · done" : "") + "</small></span></button>";
   }
   function lessonGrid(ls, numbered) {
     var nx = ls.filter(function (l) { return !state.done[l.id]; })[0];
@@ -99,21 +108,22 @@
     if (nx) h += '<button class="cont" data-l="' + nx.id + '"><img src="images/' + nx.img + '" alt=""><span><small>' + esc("Chapter " + nx._m._n + " · " + chTitle(nx._m)) + "</small><b>" + nx.emoji + " " + esc(nx.title) + "</b><i>▶ " + (started ? "Continue" : "Start") + " · " + nx.time + " min</i></span></button>";
     else h += "<p>You have finished everything available so far. Revisit any topic in the Topics tab.</p>";
     h += "</div>";
-    h += '<div class="qa"><button data-qa="cards"><span>🃏</span>Flashcards</button><button data-qa="quiz"><span>🧩</span>Quiz</button><button data-qa="labs"><span>🧪</span>Labs</button><button data-qa="terms"><span>📖</span>Terms</button></div>';
     h += searchBar();
     h += '<h2 class="wh">Choose your level</h2><div class="lvp">' + TRACKS.map(function (t) {
-      var tp = trackProgress(t.id);
-      return '<button class="' + (t.id === homeLevel ? "on" : "") + '" data-lv="' + t.id + '" style="--c:' + t.color + '"><span>' + t.emoji + "</span><b>" + esc(t.name) + "</b><small>" + (tp.total ? tp.pct + "%" : "soon") + "</small></button>";
+      var tp = trackProgress(t.id), lk = !levelUnlocked(t.id);
+      return '<button class="' + (t.id === homeLevel ? "on" : "") + (lk ? " lk" : "") + '" data-lv="' + t.id + '" style="--c:' + t.color + '"><span>' + (lk ? "🔒" : tp.pct === 100 ? "✅" : t.emoji) + "</span><b>" + esc(t.name) + "</b><small>" + (lk ? "locked" : tp.total ? tp.pct + "%" : "soon") + "</small></button>";
     }).join("") + "</div>";
     var t = trackBy(homeLevel), mods = MODULES.filter(function (m) { return m.track === homeLevel; }), curId = nx ? nx._m.id : "";
+    var hlk = !levelUnlocked(homeLevel), tix = TRACKS.map(function (x) { return x.id; }).indexOf(homeLevel);
+    if (hlk) { var pvt = TRACKS[tix - 1], pvp = trackProgress(pvt.id); h += '<div class="lkban"><b>🔒 Finish ' + esc(pvt.name) + " to unlock " + esc(t.name) + "</b><span class=\"meter\"><i style=\"width:" + pvp.pct + '%"></i></span><small>' + pvp.done + " of " + pvp.total + " done in " + esc(pvt.name) + "</small></div>"; }
     h += '<p class="mut lvb">' + esc(t.blurb) + "</p><div class=\"cgrid\">";
     mods.forEach(function (m) {
       var c = CH[m.id] || {}, md = modDone(m), soon = !m.lessons.length, full = !soon && md === m.lessons.length, cur = m.id === curId, col = PAL[(m._n - 1) % PAL.length];
       var p = soon ? 0 : Math.round(md / m.lessons.length * 100);
-      h += '<button class="ctile' + (soon ? " soon" : full ? " full" : "") + (cur ? " cur" : "") + '" data-ch="' + m.id + '" style="--c:' + col + '"><span class="wm">' + m.emoji + "</span>";
+      h += '<button class="ctile' + (hlk ? " lockd" : soon ? " soon" : full ? " full" : "") + (cur ? " cur" : "") + '" data-ch="' + m.id + '" style="--c:' + col + '"><span class="wm">' + m.emoji + "</span>";
       h += "<small>" + (cur ? "▶ UP NEXT · " : "") + "CHAPTER " + ("0" + m._n).slice(-2) + "</small><b>" + esc(chTitle(m)) + "</b>";
       if (cur && c.scene) h += "<p>" + esc(c.scene.split(/(?<=[.?!])\s+/).slice(0, 2).join(" ")) + "</p>";
-      h += soon ? '<em>🔒 Coming soon</em>' : '<span class="meter"><i style="width:' + p + '%"></i></span><em>' + (full ? "✓ Completed" : md + " / " + m.lessons.length + " lessons") + "</em>";
+      h += hlk ? '<em>🔒 Locked</em>' : soon ? '<em>🔒 Coming soon</em>' : '<span class="meter"><i style="width:' + p + '%"></i></span><em>' + (full ? "✓ Completed" : md + " / " + m.lessons.length + " lessons") + "</em>";
       h += "</button>";
     });
     h += "</div>";
@@ -126,6 +136,7 @@
   /* ---------- chapter ---------- */
   function vChapter(el, id) {
     var m = moduleById(id), c = CH[id] || {}, t = trackBy(m.track), md = modDone(m), i = MODULES.indexOf(m), col = PAL[(m._n - 1) % PAL.length];
+    if (!levelUnlocked(m.track)) return lockScreen(el, m.track);
     var h = '<div class="chhero" style="--c:' + col + '"><span class="wm">' + m.emoji + '</span><span class="badge" style="background:rgba(255,255,255,.2)">' + t.emoji + " " + esc(t.name) + " · Chapter " + m._n + "</span><h1>" + esc(chTitle(m)) + "</h1>";
     if (m.lessons.length) h += '<span class="meter"><i style="width:' + Math.round(md / m.lessons.length * 100) + '%"></i></span><em>' + md + " of " + m.lessons.length + " done</em>";
     h += "</div>";
@@ -292,6 +303,7 @@
   function vLesson(el, id) {
     var l = lessonById(id);
     state.recent = [l.id].concat((state.recent || []).filter(function (x) { return x !== l.id; })).slice(0, 8); save();
+    if (lockedLesson(l)) return lockScreen(el, l._m.track);
     markDay();
     if (l.lab) return vLab(el, l);
     var m = l._m, k = m.lessons.indexOf(l);
@@ -346,7 +358,7 @@
   function vCQuiz(el, id) { vQuiz(el, null, id); }
   function vQuiz(el, topicId, modId) {
     var pool = [], tp = topicId && TOPICS.filter(function (x) { return x.id === topicId; })[0], cm = modId && moduleById(modId);
-    var src = cm ? cm.lessons : tp ? tp.lessons.map(lessonById).filter(Boolean) : LESSONS;
+    var src = (cm ? cm.lessons : tp ? tp.lessons.map(lessonById).filter(Boolean) : LESSONS).filter(function (l) { return !lockedLesson(l); });
     src.forEach(function (l) { l.check.forEach(function (q) { pool.push(q); }); });
     pool.sort(function () { return Math.random() - 0.5; });
     var qs = pool.slice(0, 10), i = 0, score = 0, title = cm ? "🧩 Chapter quiz: " + chTitle(cm) : tp ? tp.emoji + " " + tp.name : "🧩 Mixed quiz";
@@ -533,7 +545,7 @@
     var h = "<h1>👤 You</h1><div class='stat'><div><b>" + done + "/" + LESSONS.length + "</b>lessons + labs</div><div><b>" + labsDone + "/" + labsAll + "</b>labs</div><div><b>" + mastered + "</b>terms mastered</div></div>";
     TRACKS.forEach(function (t) {
       var p = trackProgress(t.id);
-      h += '<div class="card"><b>' + t.emoji + " " + t.name + "</b><div class='bar dark'><i style='width:" + p.pct + "%'></i></div><small class='mut'>" + (p.total ? p.done + "/" + p.total + " lessons" : "Chapters coming soon") + "</small></div>";
+      h += '<div class="card"><b>' + (levelUnlocked(t.id) ? t.emoji : "🔒") + " " + t.name + "</b><div class='bar dark'><i style='width:" + p.pct + "%'></i></div><small class='mut'>" + (p.total ? p.done + "/" + p.total + " lessons" : "Chapters coming soon") + "</small></div>";
     });
     h += '<button class="lesson-row" id="goPlan"><span class="wn" style="background:#334155">📅</span><span class="meta"><b>Weekly planner</b><small class="mut">Optional: a suggested week-by-week order</small></span><span class="chev">›</span></button>';
     h += '<button class="btn alt big" id="reset" style="margin-top:18px">Reset progress</button>';

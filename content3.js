@@ -7,7 +7,7 @@
   /* ---- Tracks: add Expert (4 tracks x ~2 months) ---- */
   window.TRACKS.splice(2, 0, { id: "expert", name: "Expert", emoji: "⚡", color: "#fb923c", blurb: "Own optimisation, yield, data and automation. Diagnose any problem and design better systems." });
   window.TRACKS.forEach(function (t) {
-    if (t.id === "entry") t.name = "Entry";
+    if (t.id === "entry") t.name = "Beginner";
     t.span = { entry: "Weeks 1-8", intermediate: "Weeks 9-16", expert: "Weeks 17-24", professional: "Weeks 25-32" }[t.id];
   });
 
