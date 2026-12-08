@@ -9,7 +9,7 @@
   var curTab = "home";
 
   function load() {
-    var base = { done: {}, scores: {}, cards: {}, weeks: {}, start: "", recent: [], ticks: {} };
+    var base = { done: {}, scores: {}, cards: {}, weeks: {}, start: "", recent: [], ticks: {}, days: {} };
     try { var s = JSON.parse(localStorage.getItem(KEY)) || {}; for (var k in base) { if (!s[k]) s[k] = base[k]; } return s; }
     catch (e) { return base; }
   }
@@ -61,6 +61,7 @@
     el.querySelectorAll("[data-ch]").forEach(function (b) { b.onclick = function () { go("chapter", b.dataset.ch); }; });
     el.querySelectorAll("[data-tp]").forEach(function (b) { b.onclick = function () { go("topic", b.dataset.tp); }; });
     el.querySelectorAll("[data-search]").forEach(function (b) { b.onclick = openSearch; });
+    el.querySelectorAll("[data-qa]").forEach(function (b) { b.onclick = function () { history_ = []; if (b.dataset.qa === "terms") go("topics", { sub: "terms" }); else go("practice", { sub: b.dataset.qa }); }; });
   }
   function searchBar(txt) { return '<button class="sbar" data-search="1"><span>🔍</span> ' + (txt || "Search any topic, term or lesson") + "</button>"; }
   function ring(p) { return '<span class="ring" style="--p:' + p + '"><b>' + p + "%</b></span>"; }
@@ -69,42 +70,69 @@
   }
 
   /* ---------- journey (home) ---------- */
+  function dayKey(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  function markDay() { state.days = state.days || {}; state.days[dayKey(new Date())] = 1; save(); }
+  function streak() {
+    var d = new Date(), n = 0, days = state.days || {};
+    if (!days[dayKey(d)]) d.setDate(d.getDate() - 1);
+    while (days[dayKey(d)]) { n++; d.setDate(d.getDate() - 1); }
+    return n;
+  }
+  function ltile(l, num, nxt) {
+    var d = !!state.done[l.id];
+    return '<button class="ltile' + (d ? " done" : "") + (nxt ? " nxt" : "") + '" data-l="' + l.id + '"><span class="cov"><img loading="lazy" src="images/' + l.img + '" alt=""><i class="no">' + (num || "") + "</i>" + (l.lab ? '<i class="lb">🧪 LAB</i>' : "") + '<i class="ck">' + (d ? "✓" : "") + "</i>" + (nxt ? '<i class="up">UP NEXT</i>' : "") + '</span><span class="lt2"><b>' + l.emoji + " " + esc(l.title) + "</b><small>" + l.time + " min" + (d ? " · done" : "") + "</small></span></button>";
+  }
+  function lessonGrid(ls, numbered) {
+    var nx = ls.filter(function (l) { return !state.done[l.id]; })[0];
+    return '<div class="lgrid">' + ls.map(function (l, k) { return ltile(l, numbered ? k + 1 : 0, nx && nx.id === l.id && ls.length > 1 && numbered); }).join("") + "</div>";
+  }
+  var homeLevel = null;
   function vHome(el) {
     var nx = nextLesson(), started = Object.keys(state.done).length > 0;
     var total = LESSONS.length, done = Object.keys(state.done).length, pct = total ? Math.round(done / total * 100) : 0;
-    var h = '<div class="hero2"><small>' + (started ? "WELCOME BACK" : "YOUR STORY STARTS HERE") + "</small><h1>" + (started ? "Pick up where you left off" : "From first day to ad ops pro") + "</h1>";
-    if (nx) {
-      h += '<button class="cont" data-l="' + nx.id + '"><img src="images/' + nx.img + '" alt=""><span><small>' + esc("Chapter " + nx._m._n + " · " + chTitle(nx._m)) + "</small><b>" + nx.emoji + " " + esc(nx.title) + "</b><i>▶ " + (started ? "Continue" : "Start") + " · " + nx.time + " min</i></span></button>";
-    } else {
-      h += "<p>You have finished everything available so far. Revisit any topic in the Topics tab.</p>";
-    }
-    h += '<div class="bar"><i style="width:' + pct + '%"></i></div><small>' + done + " of " + total + " lessons and labs done</small></div>";
+    var labsDone = LESSONS.filter(function (l) { return l.lab && state.done[l.id]; }).length, st = streak();
+    var hr = new Date().getHours(), greet = hr < 5 ? "NIGHT OWL MODE" : hr < 12 ? "GOOD MORNING" : hr < 17 ? "GOOD AFTERNOON" : "GOOD EVENING";
+    if (!homeLevel) homeLevel = nx ? nx._m.track : "entry";
+    var h = '<div class="hero3"><span class="orb o1"></span><span class="orb o2"></span><span class="orb o3"></span>';
+    h += '<div class="hrow1"><div><small>' + greet + "</small><h1>" + (started ? "Keep building your ad ops career" : "Welcome to your ad ops journey") + '</h1></div><span class="ring big" style="--p:' + pct + '"><b>' + pct + "%</b></span></div>";
+    h += '<div class="chips"><span>🔥 ' + st + "-day streak</span><span>📘 " + done + "/" + total + "</span><span>🧪 " + labsDone + " labs</span></div>";
+    if (nx) h += '<button class="cont" data-l="' + nx.id + '"><img src="images/' + nx.img + '" alt=""><span><small>' + esc("Chapter " + nx._m._n + " · " + chTitle(nx._m)) + "</small><b>" + nx.emoji + " " + esc(nx.title) + "</b><i>▶ " + (started ? "Continue" : "Start") + " · " + nx.time + " min</i></span></button>";
+    else h += "<p>You have finished everything available so far. Revisit any topic in the Topics tab.</p>";
+    h += "</div>";
+    h += '<div class="qa"><button data-qa="cards"><span>🃏</span>Flashcards</button><button data-qa="quiz"><span>🧩</span>Quiz</button><button data-qa="labs"><span>🧪</span>Labs</button><button data-qa="terms"><span>📖</span>Terms</button></div>';
     h += searchBar();
-    var curId = nx ? nx._m.id : "";
-    TRACKS.forEach(function (t) {
-      var mods = MODULES.filter(function (m) { return m.track === t.id; }), tp = trackProgress(t.id);
-      var open = mods.some(function (m) { return m.id === curId; });
-      h += '<details class="level"' + (open ? " open" : "") + ' style="--c:' + t.color + '"><summary><span class="lem">' + t.emoji + '</span><span class="lt"><b>' + esc(t.name) + " level</b><small>" + esc(t.blurb) + '</small></span>' + (tp.total ? ring(tp.pct) : '<span class="soonb">Soon</span>') + '</summary><div class="path">';
-      mods.forEach(function (m) {
-        var c = CH[m.id] || {}, md = modDone(m), soon = !m.lessons.length, full = m.lessons.length && md === m.lessons.length, cur = m.id === curId;
-        h += '<button class="node ' + (soon ? "soon" : full ? "full" : cur ? "cur" : "") + '" data-ch="' + m.id + '"><span class="dot">' + (full ? "✓" : m._n) + '</span><span class="ntxt"><b>' + m.emoji + " " + esc(chTitle(m)) + "</b><small>" + (soon ? "Coming soon" : md + " of " + m.lessons.length + " done") + '</small></span><span class="chev">›</span></button>';
-      });
-      h += "</div></details>";
+    h += '<h2 class="wh">Choose your level</h2><div class="lvp">' + TRACKS.map(function (t) {
+      var tp = trackProgress(t.id);
+      return '<button class="' + (t.id === homeLevel ? "on" : "") + '" data-lv="' + t.id + '" style="--c:' + t.color + '"><span>' + t.emoji + "</span><b>" + esc(t.name) + "</b><small>" + (tp.total ? tp.pct + "%" : "soon") + "</small></button>";
+    }).join("") + "</div>";
+    var t = trackBy(homeLevel), mods = MODULES.filter(function (m) { return m.track === homeLevel; }), curId = nx ? nx._m.id : "";
+    h += '<p class="mut lvb">' + esc(t.blurb) + "</p><div class=\"cgrid\">";
+    mods.forEach(function (m) {
+      var c = CH[m.id] || {}, md = modDone(m), soon = !m.lessons.length, full = !soon && md === m.lessons.length, cur = m.id === curId, col = PAL[(m._n - 1) % PAL.length];
+      var p = soon ? 0 : Math.round(md / m.lessons.length * 100);
+      h += '<button class="ctile' + (soon ? " soon" : full ? " full" : "") + (cur ? " cur" : "") + '" data-ch="' + m.id + '" style="--c:' + col + '"><span class="wm">' + m.emoji + "</span>";
+      h += "<small>" + (cur ? "▶ UP NEXT · " : "") + "CHAPTER " + ("0" + m._n).slice(-2) + "</small><b>" + esc(chTitle(m)) + "</b>";
+      if (cur && c.scene) h += "<p>" + esc(c.scene.split(/(?<=[.?!])\s+/).slice(0, 2).join(" ")) + "</p>";
+      h += soon ? '<em>🔒 Coming soon</em>' : '<span class="meter"><i style="width:' + p + '%"></i></span><em>' + (full ? "✓ Completed" : md + " / " + m.lessons.length + " lessons") + "</em>";
+      h += "</button>";
     });
+    h += "</div>";
     var gl = glossary(), dt = gl[Math.floor(Date.now() / 86400000) % gl.length];
-    h += '<div class="daily"><small>📚 TERM OF THE DAY</small><b>' + esc(dt.t) + "</b><p>" + esc(dt.d) + "</p></div>";
-    el.innerHTML = h; wire(el);
+    h += '<h2 class="wh">Term of the day</h2><div class="fgroup"><div class="tiles one">' + flipTile(dt.t, dt.d, 3, "tod") + "</div></div>";
+    el.innerHTML = h; wire(el); enhance(el);
+    el.querySelectorAll("[data-lv]").forEach(function (b) { b.onclick = function () { homeLevel = b.dataset.lv; var y = window.scrollY; vHome(el); window.scrollTo(0, y); }; });
   }
 
   /* ---------- chapter ---------- */
   function vChapter(el, id) {
-    var m = moduleById(id), c = CH[id] || {}, t = trackBy(m.track), md = modDone(m), i = MODULES.indexOf(m);
-    var h = '<span class="badge" style="background:' + t.color + ';color:#0f172a">' + t.emoji + " " + esc(t.name) + " · Chapter " + m._n + "</span><h1>" + m.emoji + " " + esc(chTitle(m)) + "</h1>";
+    var m = moduleById(id), c = CH[id] || {}, t = trackBy(m.track), md = modDone(m), i = MODULES.indexOf(m), col = PAL[(m._n - 1) % PAL.length];
+    var h = '<div class="chhero" style="--c:' + col + '"><span class="wm">' + m.emoji + '</span><span class="badge" style="background:rgba(255,255,255,.2)">' + t.emoji + " " + esc(t.name) + " · Chapter " + m._n + "</span><h1>" + esc(chTitle(m)) + "</h1>";
+    if (m.lessons.length) h += '<span class="meter"><i style="width:' + Math.round(md / m.lessons.length * 100) + '%"></i></span><em>' + md + " of " + m.lessons.length + " done</em>";
+    h += "</div>";
     if (c.scene) h += '<div class="scene"><small>THE STORY</small><p>' + esc(c.scene) + "</p></div>";
     h += '<div class="sec"><h3>In this chapter</h3><ul>' + (c.learn || m.coming || []).map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></div>";
     if (m.lessons.length) {
-      h += '<div class="bar dark"><i style="width:' + Math.round(md / m.lessons.length * 100) + '%"></i></div><small class="mut">' + md + " of " + m.lessons.length + " done</small>";
-      m.lessons.forEach(function (l, k) { h += lessonRow(l, k + 1); });
+      h += "<h2>Your lessons</h2>" + lessonGrid(m.lessons, true);
       var qn = m.lessons.reduce(function (a, l) { return a + (l.check ? l.check.length : 0); }, 0);
       if (qn) {
         var allDone = md === m.lessons.length, sc = state.scores["q:" + m.id];
@@ -128,7 +156,7 @@
     else {
       h += "<h1>Find anything fast</h1><p class='mut'>Pick a topic for a cheat sheet and every lesson on it, or search.</p>" + searchBar();
       var rec = (state.recent || []).map(lessonById).filter(Boolean);
-      if (rec.length) h += "<h2>🕘 Recently opened</h2>" + rec.slice(0, 4).map(function (l) { return lessonRow(l); }).join("");
+      if (rec.length) h += "<h2>🕘 Recently opened</h2><div class='hrow'>" + rec.slice(0, 6).map(function (l) { return ltile(l, 0, false); }).join("") + "</div>";
       h += "<h2>Browse by topic</h2><div class='tgrid'>" + TOPICS.map(function (t) {
         return '<button class="tcard" data-tp="' + t.id + '" style="--c:' + t.color + '"><span class="te">' + t.emoji + "</span><b>" + esc(t.name) + "</b><small>" + t.lessons.length + " lessons and labs</small></button>";
       }).join("") + "</div>";
@@ -166,7 +194,7 @@
     TRACKS.forEach(function (tr) {
       var g = ls.filter(function (l) { return l._m.track === tr.id; });
       if (!g.length) return;
-      h += '<div class="lvl" style="--c:' + tr.color + '">' + tr.emoji + " " + esc(tr.name) + "</div>" + g.map(function (l) { return lessonRow(l); }).join("");
+      h += '<div class="lvl" style="--c:' + tr.color + '">' + tr.emoji + " " + esc(tr.name) + "</div>" + lessonGrid(g, false);
     });
     var recap = ls.filter(function (l) { return !l.lab && l.takeaways; });
     if (recap.length) h += "<h2>⚡ Quick recap</h2>" + recap.map(function (l) { return '<details class="card rec"><summary><b>' + l.emoji + " " + esc(l.title) + "</b></summary><ul>" + l.takeaways.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + '</ul><button class="btn alt" data-l="' + l.id + '">Open lesson →</button></details>'; }).join("");
@@ -183,7 +211,7 @@
   var PAL = ["#6366f1", "#14b8a6", "#f59e0b", "#ec4899", "#22c55e", "#38bdf8", "#a78bfa", "#fb923c"];
   function labelOf(x) { var m = x.match(/^([^:]{2,42}):\s+([\s\S]+)$/); return m ? { t: m[1], d: m[2] } : null; }
   function flipTile(front, back, i, cls) {
-    return '<button type="button" class="flip ' + (cls || "") + '" style="--c:' + PAL[i % PAL.length] + '" aria-pressed="false"><span class="ff"><small>' + (cls === "myth" ? "MYTH" : cls === "pf" ? "PROBLEM" : i + 1) + "</small><b>" + esc(front) + "</b><i>tap to flip ↻</i></span><span class=\"fb\"><small>" + (cls === "myth" ? "REALITY" : cls === "pf" ? "FIX" : "") + "</small>" + esc(back) + "</span></button>";
+    return '<button type="button" class="flip ' + (cls || "") + '" style="--c:' + PAL[i % PAL.length] + '" aria-pressed="false"><span class="ff"><small>' + (cls === "myth" ? "MYTH" : cls === "pf" ? "PROBLEM" : cls === "tod" ? "TERM OF THE DAY" : i + 1) + "</small><b>" + esc(front) + "</b><i>tap to flip ↻</i></span><span class=\"fb\"><small>" + (cls === "myth" ? "REALITY" : cls === "pf" ? "FIX" : "") + "</small>" + esc(back) + "</span></button>";
   }
   function flipGroup(tiles, cls) {
     return '<div class="fgroup"><div class="grpbar"><small>Tap a tile to flip it</small><button type="button" data-flipall>Flip all</button></div><div class="tiles ' + (cls || "") + '">' + tiles + "</div></div>";
@@ -207,7 +235,7 @@
   function sectionHTML(l, s, i, ctx) {
     var st = pickStyle(s, ctx), L = s.list, h = "", head = '<h3>' + esc(s.h) + "</h3>";
     if (st === "notebook") {
-      h = '<div class="sec nb" id="j-s' + i + '"><span class="tape">' + esc(s.h) + "</span>" + (s.p ? "<p>" + esc(s.p) + "</p>" : "") + (L ? "<ul>" + L.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : "") + "</div>";
+      h = '<div class="sec nb" id="j-s' + i + '"><span class="tape">' + esc(s.h) + "</span>" + (s.p ? "<p>" + esc(s.p) + "</p>" : "") + (L ? "<ul>" + L.map(function (x) { var a = labelOf(x); return "<li>" + (a ? "<mark>" + esc(a.t) + ":</mark> " + esc(a.d) : esc(x)) + "</li>"; }).join("") + "</ul>" : "") + '<span class="pin">📌</span></div>';
       return h;
     }
     h = '<div class="sec" id="j-s' + i + '">' + head + (s.p ? "<p>" + esc(s.p) + "</p>" : "");
@@ -264,6 +292,7 @@
   function vLesson(el, id) {
     var l = lessonById(id);
     state.recent = [l.id].concat((state.recent || []).filter(function (x) { return x !== l.id; })).slice(0, 8); save();
+    markDay();
     if (l.lab) return vLab(el, l);
     var m = l._m, k = m.lessons.indexOf(l);
     var jumps = [["⚡ Recap", "j-take"], ["🖼 Diagram", "j-fig"]];
@@ -489,7 +518,7 @@
       MODULES.forEach(function (m) {
         var labs = m.lessons.filter(function (l) { return l.lab; });
         if (!labs.length) return;
-        h += '<div class="lvl" style="--c:' + trackBy(m.track).color + '">' + m.emoji + " " + esc(chTitle(m)) + "</div>" + labs.map(function (l) { return lessonRow(l); }).join("");
+        h += '<div class="lvl" style="--c:' + trackBy(m.track).color + '">' + m.emoji + " " + esc(chTitle(m)) + "</div>" + lessonGrid(labs, false);
       });
       box.innerHTML = h; wire(box);
     } else ({ cards: vFlash, tools: vTools }[practiceSub])(box);
@@ -510,7 +539,7 @@
     h += '<button class="btn alt big" id="reset" style="margin-top:18px">Reset progress</button>';
     el.innerHTML = h;
     el.querySelector("#goPlan").onclick = function () { go("plan"); };
-    el.querySelector("#reset").onclick = function () { if (confirm("Reset all progress?")) { state = { done: {}, scores: {}, cards: {}, weeks: {}, start: state.start || "", recent: [] }; save(); go("me", null, false); } };
+    el.querySelector("#reset").onclick = function () { if (confirm("Reset all progress?")) { state = { done: {}, scores: {}, cards: {}, weeks: {}, start: state.start || "", recent: [], ticks: {}, days: {} }; save(); go("me", null, false); } };
   }
 
   /* ---------- search ---------- */
