@@ -246,3 +246,13 @@ details.rec p{margin:.5rem 0 0;color:#cbd5e1}
 .sec.nb ul{padding-bottom:0}.sec.nb li,.sec.nb p{line-height:28px;padding:0;margin:0}
 .sec.nb:after{bottom:0}
 .sec ul.ticks{padding:0;margin:6px 0}.sec ul.ticks li{margin:0}
+
+/* v12: trainer voice */
+.listen{margin:12px 0}
+.listen .lrow{display:flex;align-items:center;gap:10px;background:linear-gradient(135deg,#1e3a5f,#2b2150);border:1px solid #3b5b8c;border-radius:16px;padding:10px 12px}
+.listen .lplay{width:46px;height:46px;border-radius:50%;border:0;background:#ffd24a;color:#1a1a1a;font-size:20px;flex:none}
+.listen .linfo{flex:1;min-width:0;display:flex;flex-direction:column}
+.listen .linfo small{color:#b9c6dd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.listen .lrate,.listen .lstop{border:1px solid #4a6a9c;background:transparent;color:#e8eefc;border-radius:10px;padding:8px 10px;font-size:14px}
+.listen .lbar{height:3px;background:#2a3a55;border-radius:3px;margin:6px 6px 0;overflow:hidden}
+.listen .lbar i{display:block;height:100%;width:0;background:#ffd24a;transition:width .4s}

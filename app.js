@@ -52,6 +52,7 @@
   /* ---------- navigation ---------- */
   var TABOF = { home: "home", chapter: "home", cquiz: "home", topics: "topics", topic: "topics", practice: "practice", me: "me", plan: "me" };
   function go(view, arg, push) {
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
     if (push !== false) history_.push({ view: view, arg: arg });
     backBtn.hidden = history_.length < 2;
     if (view !== "lesson") curTab = TABOF[view] || "home";
@@ -300,6 +301,51 @@
     };
   }
 
+  // Trainer voice: reads the lesson aloud with the browser's built-in speech (no audio files, works offline on most phones)
+  function listenBar(el, l) {
+    var box = el.querySelector("#lsn"); if (!box) return;
+    var ss = window.speechSynthesis;
+    if (!ss || typeof SpeechSynthesisUtterance === "undefined") { box.remove(); return; }
+    var segs = [];
+    function add(label, id, text) { if (text) segs.push({ label: label, id: id, text: text.replace(/\s+/g, " ").replace(/₹/g, "rupees ").replace(/ × /g, " times ").replace(/ ÷ /g, " divided by ").replace(/ = /g, " equals ").replace(/%/g, " percent").replace(/\bCPM\b/g, "C P M").replace(/\bCTR\b/g, "C T R").replace(/\bCPC\b/g, "C P C").replace(/\bCPA\b/g, "C P A").replace(/\bROAS\b/g, "ro-as") }); }
+    add("Welcome", "j-take", "Welcome. Today's lesson is " + l.title + ". " + l.intro);
+    if (l.bridge && l.bridge.prev) add("Where we are", "j-take", l.bridge.prev);
+    if (l.takeaways) add("The 30 second version", "j-take", "First, the thirty second version. " + l.takeaways.join(" "));
+    if (l.analogy) add("Think of it like this", "j-fig", "Here is a way to picture it. " + l.analogy);
+    l.sections.forEach(function (s, i) {
+      var body = s.p ? s.p : (s.list || []).map(function (x, k) { return (k + 1) + ". " + x; }).join(" ");
+      add(s.h, "j-s" + i, "Next: " + s.h + ". " + body);
+    });
+    if (l.tip) add("Pro tip", "j-ex", "A tip from experience. " + l.tip);
+    if (l.mistake) add("Common mistake", "j-ex", "Watch out for this common mistake. " + l.mistake);
+    add("Real example", "j-ex", "Here is a real example. " + l.example);
+    if (l.walk) add(l.walk.h, "j-walk", "Now let's work through it. " + l.walk.h + ". " + l.walk.intro + " " + l.walk.steps.map(function (s, k) { return "Step " + (k + 1) + ". " + s; }).join(" "));
+    if (l.bridge && l.bridge.next) add("What is next", "j-ex", "To wrap up. " + l.bridge.next);
+    var i = 0, playing = false, rate = 1, voice = null;
+    function pick() {
+      var vs = ss.getVoices() || [];
+      voice = vs.filter(function (v) { return /en[-_]IN/i.test(v.lang); })[0] || vs.filter(function (v) { return /^en[-_]GB/i.test(v.lang); })[0] || vs.filter(function (v) { return /^en/i.test(v.lang); })[0] || null;
+    }
+    pick(); if (ss.onvoiceschanged !== undefined) ss.onvoiceschanged = pick;
+    box.innerHTML = '<div class="lrow"><button type="button" class="lplay" aria-label="Play or pause">▶</button><div class="linfo"><b>🎧 Listen to your trainer</b><small class="lnow">Tap play. About ' + Math.max(2, Math.round(segs.join ? segs.reduce(function (n, s) { return n + s.text.split(" ").length; }, 0) / 150 : 5)) + ' min</small></div><button type="button" class="lrate">1×</button><button type="button" class="lstop" aria-label="Stop">⏹</button></div><div class="lbar"><i></i></div>';
+    var pb = box.querySelector(".lplay"), now = box.querySelector(".lnow"), bar = box.querySelector(".lbar i"), rb = box.querySelector(".lrate");
+    function speak() {
+      if (i >= segs.length) { playing = false; pb.textContent = "▶"; now.textContent = "Finished. Replay any time."; i = 0; bar.style.width = "100%"; return; }
+      var s = segs[i], u = new SpeechSynthesisUtterance(s.text);
+      u.rate = rate; u.lang = voice ? voice.lang : "en-IN"; if (voice) u.voice = voice;
+      now.textContent = "Now: " + s.label; bar.style.width = Math.round(i / segs.length * 100) + "%";
+      var tg = el.querySelector("#" + s.id); if (tg) tg.scrollIntoView({ behavior: "smooth", block: "start" });
+      u.onend = function () { if (playing) { i++; speak(); } };
+      u.onerror = function (e) { if (e && (e.error === "interrupted" || e.error === "canceled")) return; playing = false; pb.textContent = "▶"; };
+      ss.speak(u);
+    }
+    pb.onclick = function () {
+      if (playing) { playing = false; ss.cancel(); pb.textContent = "▶"; now.textContent = "Paused at: " + segs[i].label; return; }
+      playing = true; pb.textContent = "⏸"; ss.cancel(); speak();
+    };
+    rb.onclick = function () { rate = rate === 1 ? 1.2 : rate === 1.2 ? 0.85 : 1; rb.textContent = rate + "×"; if (playing) { ss.cancel(); setTimeout(speak, 60); } };
+    box.querySelector(".lstop").onclick = function () { playing = false; ss.cancel(); i = 0; pb.textContent = "▶"; bar.style.width = "0"; now.textContent = "Stopped. Tap play to start again."; };
+  }
   function vLesson(el, id) {
     var l = lessonById(id);
     state.recent = [l.id].concat((state.recent || []).filter(function (x) { return x !== l.id; })).slice(0, 8); save();
@@ -316,6 +362,7 @@
     h += '<p class="intro">' + esc(l.intro) + "</p>";
     if (l.bridge && l.bridge.prev) h += '<div class="bridge"><small>◀ BEFORE THIS</small><p>' + esc(l.bridge.prev) + "</p></div>";
     h += '<div class="jump">' + jumps.map(function (j) { return '<button data-j="' + j[1] + '">' + esc(j[0]) + "</button>"; }).join("") + "</div>";
+    h += '<div class="listen" id="lsn"></div>';
     if (l.takeaways) h += '<div class="take" id="j-take"><b>⚡ In 30 seconds</b><small class="mut"> swipe the cards →</small></div>' + swipeGroup(l.takeaways.map(function (x) { return { d: x }; }));
     h += '<figure class="fig" id="j-fig"><img class="lesson-img" src="images/' + l.img + '" alt="' + esc(l.title) + ' diagram"><figcaption>Tap the diagram to zoom</figcaption></figure>';
     if (l.analogy) h += '<div class="analogy"><b>🧠 Think of it like this</b><p>' + esc(l.analogy) + "</p></div>";
@@ -330,7 +377,7 @@
     if (l.faq) h += '<h2 id="j-faq">❓ Questions people ask</h2>' + l.faq.map(function (f) { return '<details class="card rec"><summary><b>' + esc(f.q) + "</b></summary><p>" + esc(f.a) + "</p></details>"; }).join("");
     if (l.bridge && l.bridge.next) h += '<div class="bridge nx"><small>NEXT ▶</small><p>' + esc(l.bridge.next) + "</p></div>";
     h += '<button class="btn big" id="doneBtn"></button>' + lessonFoot(l);
-    el.innerHTML = h; wire(el); enhance(el);
+    el.innerHTML = h; wire(el); enhance(el); listenBar(el, l);
     var mgb = el.querySelector("#mgBtn"); if (mgb) mgb.onclick = function () { var bx = el.querySelector("#mgBox"); bx.hidden = false; mgb.textContent = "🎮 Play again"; matchGame(bx, l.jargon); };
     el.querySelectorAll("[data-j]").forEach(function (b) { b.onclick = function () { var t = el.querySelector("#" + b.dataset.j); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); }; });
     var fig = el.querySelector(".lesson-img");

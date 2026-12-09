@@ -95,6 +95,7 @@ Object.assign(window.DEEP, {
     ],
     walk: { h: "Trace a wrapper chain", intro: "A publisher's player calls a VAST tag from a DSP. You need to find why no ad appears.", steps: ["The player requests the DSP's tag and receives a Wrapper.", "The Wrapper points to a verification partner's tag. The player requests that tag.", "That tag is a second Wrapper that points to the creative host.", "The creative host is slow and returns after the player's timeout of five seconds.", "The player gives up and logs a timeout error, so no ad plays.", "Fix: remove the extra wrapper or move the creative to a faster host.", "Test again and confirm all events fire in order."] },
     faq: [
+      { q: "Which VAST version should I expect?", a: "VAST 4.x is current. Google Ad Manager, for example, supports VAST 4.2 but not every feature of it. Version 4 added a universal ad ID, and SIMID is positioned to replace VPAID for interactive ads. Always check what each player and partner accepts." },
       { q: "What is VMAP?", a: "A companion standard that describes where ad breaks go in a video, such as pre-roll, mid-roll and post-roll." },
       { q: "What is skipoffset?", a: "The number of seconds before the viewer may skip the ad." },
       { q: "What are SIMID and OMID?", a: "Standards for interactive ads and for verification inside the player, so viewability and interactivity can be measured." },
@@ -136,6 +137,7 @@ Object.assign(window.DEEP, {
     ],
     walk: { h: "Read one bid request and respond", intro: "A request arrives for a 300×250 slot on a news site, floor ₹50 CPM, from a mobile user in Bengaluru. Your campaign targets Bengaluru mobile news readers.", steps: ["The slot is 300×250 and the floor is ₹50. Both are workable.", "The site is on your allowlist and the user is on a phone in Bengaluru, so it matches.", "Consent flag allows data use, so you may use your audience list.", "The user is in your audience, so your model values the impression at ₹80.", "In a first-price auction, a ₹80 bid would pay ₹80, so you shade the bid to ₹62 based on past clearing prices.", "You return ₹62 and the creative markup within the timeout of 120 ms.", "You win at ₹62. The win notice arrives, spend is recorded and the impression pixel confirms delivery."] },
     faq: [
+      { q: "Which OpenRTB version is current?", a: "OpenRTB 2.6. Since 2.6-202211 the version number only changes for breaking changes, and smaller updates carry date codes such as 2.6-202212." },
       { q: "What is tmax?", a: "The maximum time, in milliseconds, the exchange will wait for a bid response." },
       { q: "What are nurl, burl and lurl?", a: "Notice URLs: the win notice, the billing notice and the loss notice, called at different stages." },
       { q: "What is a seat?", a: "An identifier for a buyer within a DSP, so the exchange knows which advertiser or agency is bidding." },

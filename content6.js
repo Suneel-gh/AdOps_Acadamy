@@ -155,7 +155,7 @@
         { type: "num", q: "What is the bidder timeout in milliseconds?", a: 1000, tol: 0, why: "bidderTimeout is 1000." },
         { type: "num", q: "How many bidders are asked for this ad unit?", a: 2, tol: 0, why: "sspOne and sspTwo." },
         { type: "num", q: "The best bid is $2.47. What hb_pb value (USD) is sent to the ad server under medium granularity?", a: 2.4, tol: 0.001, why: "Rounded down to the nearest 0.10 bucket: 2.40." },
-        { type: "num", q: "If the granularity were low (0.50 steps), how much CPM (USD) would be lost to rounding on that $2.47 bid?", a: 0.47, tol: 0.001, why: "It rounds down to 2.00, losing 0.47." },
+        { type: "num", q: "If the granularity were low (0.50 steps), by how much (USD CPM) would that $2.47 bid be understated when the ad server compares it with other line items?", a: 0.47, tol: 0.001, why: "It rounds down to 2.00, so the ad server sees 0.47 less. Prebid's documentation says the winning bidder still pays its actual bid, but the understated value can lose to a direct line item it should have beaten." },
         { type: "num", q: "Roughly how many price-bucket line items does medium granularity need up to its $20 cap?", a: 200, tol: 0, why: "20 ÷ 0.10 = 200." },
         { type: "num", q: "How many would the high preset (0.01 steps up to $20) need?", a: 2000, tol: 0, why: "20 ÷ 0.01 = 2,000." },
         { type: "mcq", q: "sspTwo answers after 1,200 ms. What happens to its bid in this auction?", o: ["It is used", "It is ignored", "It doubles", "It replaces the timeout"], a: 1, why: "The timeout is 1,000 ms, so a 1,200 ms reply is late." },
