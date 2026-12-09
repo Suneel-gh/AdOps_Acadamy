@@ -51,7 +51,22 @@
 
   /* ---------- navigation ---------- */
   var TABOF = { home: "home", chapter: "home", cquiz: "home", topics: "topics", topic: "topics", practice: "practice", me: "me", plan: "me" };
+  var lastView = null;
+  function titleFor(view, arg) {
+    try {
+      if (view === "lesson") { var l = lessonById(arg); return { emoji: l.emoji, title: l.title, kicker: l.lab ? "LAB" : "LESSON" }; }
+      if (view === "chapter" || view === "cquiz") { var m = moduleById(arg); return { emoji: m.emoji || "📖", title: chTitle(m), kicker: view === "cquiz" ? "CHAPTER QUIZ" : "CHAPTER" }; }
+      if (view === "topic") { var t = TOPICS.filter(function (x) { return x.id === arg; })[0]; return { emoji: t.emoji, title: t.name, kicker: "TOPIC" }; }
+    } catch (e) {}
+    return { emoji: "✨", title: "", kicker: "" };
+  }
   function go(view, arg, push) {
+    var cur = push !== false && (view === "chapter" || view === "cquiz" || view === "topic" || (view === "lesson" && lastView !== "lesson"));
+    lastView = view;
+    if (cur && window.Motion) window.Motion.curtain(titleFor(view, arg), function () { doGo(view, arg, push); });
+    else doGo(view, arg, push);
+  }
+  function doGo(view, arg, push) {
     try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
     if (push !== false) history_.push({ view: view, arg: arg });
     backBtn.hidden = history_.length < 2;
@@ -59,8 +74,9 @@
     document.querySelectorAll(".tabs button").forEach(function (b) { b.classList.toggle("on", b.dataset.go === curTab); });
     var fn = { home: vHome, chapter: vChapter, cquiz: vCQuiz, lesson: vLesson, topics: vTopics, topic: vTopic, practice: vPractice, me: vMe, plan: vPlan }[view] || vHome;
     app.innerHTML = "";
-    var wrap = document.createElement("div"); wrap.className = "fade"; app.appendChild(wrap);
+    var wrap = document.createElement("div"); wrap.className = "fade " + (push === false ? "back" : "fwd"); app.appendChild(wrap);
     fn(wrap, arg);
+    try { if (window.Motion) window.Motion.reveal(wrap); } catch (e) {}
     window.scrollTo(0, 0);
   }
   backBtn.onclick = function () { history_.pop(); var p = history_[history_.length - 1]; if (p) go(p.view, p.arg, false); backBtn.hidden = history_.length < 2; };
@@ -356,6 +372,7 @@
     var jumps = [["⚡ Recap", "j-take"], ["🖼 Diagram", "j-fig"]];
     l.sections.forEach(function (s, i) { jumps.push([s.h, "j-s" + i]); });
     if (l.walk) jumps.push(["🧭 Walkthrough", "j-walk"]);
+    if (window.EXPLAINERS && window.EXPLAINERS[l.id]) jumps.splice(2, 0, ["🎬 Animation", "j-anim"]);
     jumps.push(["🔑 Terms", "j-terms"], ["💡 Example", "j-ex"]);
     if (l.faq) jumps.push(["❓ FAQ", "j-faq"]);
     var h = '<button class="crumb" data-ch="' + m.id + '">Chapter ' + m._n + " · " + esc(chTitle(m)) + " · Lesson " + (k + 1) + " of " + m.lessons.length + "</button><h1>" + l.emoji + " " + esc(l.title) + "</h1>";
@@ -366,6 +383,7 @@
     if (l.takeaways) h += '<div class="take" id="j-take"><b>⚡ In 30 seconds</b><small class="mut"> swipe the cards →</small></div>' + swipeGroup(l.takeaways.map(function (x) { return { d: x }; }));
     h += '<figure class="fig" id="j-fig"><img class="lesson-img" src="images/' + l.img + '" alt="' + esc(l.title) + ' diagram"><figcaption>Tap the diagram to zoom</figcaption></figure>';
     if (l.analogy) h += '<div class="analogy"><b>🧠 Think of it like this</b><p>' + esc(l.analogy) + "</p></div>";
+    if (window.EXPLAINERS && window.EXPLAINERS[l.id]) h += '<h2 id="j-anim">🎬 Watch it happen</h2><div class="xplain" id="xpl"></div>';
     var ctx = { n: 0, u: 0, p: 0 };
     l.sections.forEach(function (s, i) { h += sectionHTML(l, s, i, ctx); });
     if (l.tip) h += '<div class="tipbox"><b>💡 Pro tip</b><p>' + esc(l.tip) + "</p></div>";
@@ -378,6 +396,7 @@
     if (l.bridge && l.bridge.next) h += '<div class="bridge nx"><small>NEXT ▶</small><p>' + esc(l.bridge.next) + "</p></div>";
     h += '<button class="btn big" id="doneBtn"></button>' + lessonFoot(l);
     el.innerHTML = h; wire(el); enhance(el); listenBar(el, l);
+    var xh = el.querySelector("#xpl"); if (xh && window.Motion) window.Motion.explainer(xh, window.EXPLAINERS[l.id]);
     var mgb = el.querySelector("#mgBtn"); if (mgb) mgb.onclick = function () { var bx = el.querySelector("#mgBox"); bx.hidden = false; mgb.textContent = "🎮 Play again"; matchGame(bx, l.jargon); };
     el.querySelectorAll("[data-j]").forEach(function (b) { b.onclick = function () { var t = el.querySelector("#" + b.dataset.j); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); }; });
     var fig = el.querySelector(".lesson-img");
@@ -385,7 +404,7 @@
     var db = el.querySelector("#doneBtn");
     function paint() { db.textContent = state.done[l.id] ? "✓ Done (tap to undo)" : "✔ Mark as done"; db.className = "btn big" + (state.done[l.id] ? " alt" : ""); }
     paint();
-    db.onclick = function () { state.done[l.id] = !state.done[l.id]; save(); paint(); };
+    db.onclick = function () { state.done[l.id] = !state.done[l.id]; save(); paint(); if (state.done[l.id] && window.Motion) { var r = db.getBoundingClientRect(); window.Motion.confetti(r.left + r.width / 2, r.top); } };
     var nb = el.querySelector("#nextL"); if (nb) nb.addEventListener("click", function () { state.done[l.id] = true; save(); });
   }
   // Footer shared by lessons and labs: previous/next inside the chapter, back to chapter, related topics
@@ -413,6 +432,7 @@
       if (i >= qs.length) {
         if (cm) { var key = "q:" + cm.id, old = parseInt(state.scores[key] || "-1", 10); if (score > old) { state.scores[key] = score + "/" + qs.length; save(); } }
         el.innerHTML = '<div class="hero"><h1>Score: ' + score + "/" + qs.length + '</h1><p>' + (score >= qs.length * 0.8 ? "Excellent." : score >= qs.length * 0.5 ? "Solid. Review the weak spots." : "Revisit the lessons and retry.") + '</p></div><button class="btn big" id="again">Try another set</button>' + (tp ? '<button class="btn alt big" data-tp="' + tp.id + '">Back to topic</button>' : "") + (cm ? '<button class="btn alt big" data-ch="' + cm.id + '">Back to chapter</button>' : "");
+        if (score >= qs.length * 0.8 && window.Motion) setTimeout(function () { window.Motion.confetti(); }, 250);
         el.querySelector("#again").onclick = function () { if (cm) go("cquiz", cm.id, false); else go("practice", { sub: "quiz", topic: topicId }, false); };
         wire(el); return;
       }
