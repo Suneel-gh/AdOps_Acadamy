@@ -124,5 +124,163 @@ window.EXPLAINERS = {
         { from: "as", to: "pg", label: "D's ad", marks: { d: "win" }, cap: "Bidder D's ad is shown. The cost is page speed: a longer timeout can earn more but slows the page." }
       ]
     }
-  ]
+  ],
+
+  "l1-5": {
+    title: "Reach, frequency and impressions",
+    sub: "One campaign, four people in the target audience.",
+    h: 340,
+    nodes: [
+      { id: "c", e: "📣", n: "Campaign", x: 14, y: 50 },
+      { id: "p1", e: "🧑", n: "Asha", x: 74, y: 14 },
+      { id: "p2", e: "🧑", n: "Ben", x: 74, y: 38 },
+      { id: "p3", e: "🧑", n: "Chen", x: 74, y: 62 },
+      { id: "p4", e: "🧑", n: "Dev", x: 74, y: 86 }
+    ],
+    steps: [
+      { from: "c", to: ["p1", "p2", "p3"], label: "3 ads", tags: { p1: "seen 1×", p2: "seen 1×", p3: "seen 1×" }, cap: "The first round of ads reaches Asha, Ben and Chen once each. That is 3 impressions so far." },
+      { from: "c", to: ["p1", "p2"], label: "2 ads", tags: { p1: "seen 2×", p2: "seen 2×" }, cap: "A second round hits Asha and Ben again. Impressions now total 5, but nobody new was reached." },
+      { from: "c", to: "p1", label: "1 ad", tags: { p1: "seen 3×" }, cap: "Asha sees the ad a third time. Total impressions: 6. Frequency is uneven, and Asha is getting most of the delivery." },
+      { from: "c", to: "c", label: "Work it out", marks: { p1: "win", p2: "win", p3: "win", p4: "lose" }, tags: { p4: "Not reached" }, cap: "Impressions = 6. Reach = 3 unique people, which is 75% of the audience of 4. Average frequency = 6 ÷ 3 = 2. Dev was never reached, so more frequency would not fix that. Wider targeting would." }
+    ]
+  },
+
+  "l1-6": {
+    title: "From RFP to invoice",
+    sub: "The path every campaign follows, and where the IO sits.",
+    h: 270,
+    nodes: [
+      { id: "adv", e: "🏢", n: "Advertiser", x: 14, y: 22 },
+      { id: "pub", e: "📰", n: "Publisher", x: 80, y: 22 },
+      { id: "as", e: "🧮", n: "Ad server", x: 80, y: 78 },
+      { id: "rep", e: "📊", n: "Report", x: 47, y: 78 },
+      { id: "inv", e: "🧾", n: "Invoice", x: 14, y: 78 }
+    ],
+    steps: [
+      { from: "adv", to: "pub", label: "RFP", cap: "The advertiser (or its agency) sends a request for proposal: goals, audience, dates and budget." },
+      { from: "pub", to: "adv", label: "Proposal", cap: "The publisher answers with formats, targeting, volumes and prices." },
+      { from: "adv", to: "pub", label: "Signed IO", marks: { pub: "on" }, tags: { pub: "IO = contract" }, cap: "After negotiation both sides sign the insertion order. It is the contract, so everything that follows must match it." },
+      { from: "pub", to: "as", label: "Traffic it", marks: { as: "on" }, tags: { as: "Matches the IO" }, cap: "Ad ops builds the campaign in the ad server exactly as the IO says, then QA's it and launches." },
+      { from: "as", to: "rep", label: "Delivery data", marks: { rep: "on" }, cap: "The campaign runs and the ad server counts impressions, clicks and conversions." },
+      { from: "rep", to: "adv", label: "Report", tags: { rep: "Agreed numbers" }, cap: "A report goes to the advertiser. Agree up front which system is the source of truth for billing, or discrepancies will stall payment." },
+      { from: "rep", to: "inv", label: "Bill from it", marks: { inv: "on" }, cap: "The invoice is built from the agreed numbers and the IO's rates and terms." },
+      { from: "inv", to: "adv", label: "Pay", marks: { inv: "win", adv: "win" }, tags: { inv: "Paid ✓" }, cap: "The advertiser pays within the agreed terms. Ad ops adds value at every step by matching the IO, catching problems early and keeping numbers clean." }
+    ]
+  },
+
+  "l2-1": {
+    title: "Same ₹100, three ways to pay",
+    sub: "A campaign gets 1,000 views, 20 clicks and 2 sales.",
+    h: 290,
+    nodes: [
+      { id: "v", e: "👀", n: "Views", x: 15, y: 18 },
+      { id: "k", e: "👆", n: "Clicks", x: 15, y: 50 },
+      { id: "s", e: "🛒", n: "Sales", x: 15, y: 82 },
+      { id: "b", e: "🧾", n: "Advertiser's bill", x: 76, y: 50 }
+    ],
+    steps: [
+      { from: "v", to: "b", label: "CPM ₹100", tags: { v: "1,000 views", b: "₹100 (CPM)" }, cap: "CPM: pay per thousand impressions. 1,000 views at ₹100 per thousand = ₹100. You pay whether or not anyone clicks." },
+      { from: "k", to: "b", label: "CPC ₹5", tags: { k: "20 clicks", b: "₹100 (CPC)" }, cap: "CPC: pay per click. 20 clicks × ₹5 = ₹100. Views that nobody clicks cost nothing." },
+      { from: "s", to: "b", label: "CPA ₹50", tags: { s: "2 sales", b: "₹100 (CPA)" }, cap: "CPA: pay per action. 2 sales × ₹50 = ₹100. Clicks that do not convert cost nothing." },
+      { from: "b", to: "b", label: "Compare", marks: { b: "win" }, cap: "Same bill this time. With 10 clicks or 1 sale the CPC and CPA bills would halve while CPM stays at ₹100. The further down the funnel you pay, the more risk moves from the advertiser to the publisher, so rates rise." }
+    ]
+  },
+
+  "l2-3": [
+    {
+      title: "First-price auction",
+      sub: "Three buyers bid for one impression. Highest bid wins and pays its bid.",
+      h: 280,
+      nodes: [
+        { id: "au", e: "🔨", n: "Auction", x: 14, y: 50 },
+        { id: "a", e: "🤖", n: "Buyer A", x: 76, y: 20 },
+        { id: "b", e: "🤖", n: "Buyer B", x: 76, y: 50 },
+        { id: "c", e: "🤖", n: "Buyer C", x: 76, y: 80 }
+      ],
+      steps: [
+        { from: "au", to: ["a", "b", "c"], label: "Bid now", cap: "An impression is up for auction and three buyers are asked for a price." },
+        { from: ["a", "b", "c"], to: "au", label: "Sealed bids", tags: { a: "₹50", b: "₹70", c: "₹60" }, cap: "Each buyer sends one sealed bid (CPM). Nobody sees the others." },
+        { from: "au", to: "b", label: "You win", marks: { b: "win", a: "lose", c: "lose" }, cap: "B has the highest bid, so B wins." },
+        { from: "b", to: "au", label: "Pays ₹70", tags: { b: "Pays ₹70" }, cap: "In a first-price auction the winner pays exactly its bid. B could have won at about ₹61, so ₹9 was left on the table. This is why buyers use bid shading to guess the lowest winning price." }
+      ]
+    },
+    {
+      title: "Second-price auction",
+      sub: "Same bids. The winner pays just above the runner-up.",
+      h: 280,
+      nodes: [
+        { id: "au", e: "🔨", n: "Auction", x: 14, y: 50 },
+        { id: "a", e: "🤖", n: "Buyer A", x: 76, y: 20 },
+        { id: "b", e: "🤖", n: "Buyer B", x: 76, y: 50 },
+        { id: "c", e: "🤖", n: "Buyer C", x: 76, y: 80 }
+      ],
+      steps: [
+        { from: "au", to: ["a", "b", "c"], label: "Bid now", cap: "The same impression, the same three buyers." },
+        { from: ["a", "b", "c"], to: "au", label: "Sealed bids", tags: { a: "₹50", b: "₹70", c: "₹60" }, cap: "The same bids: ₹50, ₹70 and ₹60." },
+        { from: "au", to: "b", label: "You win", marks: { b: "win", a: "lose", c: "lose" }, cap: "B still wins, as the highest bidder." },
+        { from: "b", to: "au", label: "Pays about ₹60", tags: { b: "Pays ~₹60" }, cap: "The winner pays a small increment above the second-highest bid (₹60), not its own ₹70. Honest bidding is the best strategy, so buyers can simply bid their true value. Most exchanges have since moved to first-price." }
+      ]
+    }
+  ],
+
+  "l3-1": {
+    title: "What an ad server does for one ad",
+    sub: "From the page's request to the count in your report.",
+    h: 290,
+    nodes: [
+      { id: "pg", e: "📰", n: "Page", x: 14, y: 50 },
+      { id: "as", e: "🧮", n: "Ad server", x: 46, y: 50 },
+      { id: "cdn", e: "🖼️", n: "Creative file", x: 80, y: 18 },
+      { id: "rep", e: "📊", n: "Reports", x: 80, y: 82 }
+    ],
+    steps: [
+      { from: "pg", to: "as", label: "Ad request", cap: "The page has an empty slot and asks the ad server which ad to show." },
+      { from: "as", to: "as", label: "Choose", marks: { as: "on" }, tags: { as: "Order → line item → creative" }, cap: "The ad server finds the eligible line items and picks one by priority, targeting and goals. The chosen line item points to a creative." },
+      { from: "as", to: "pg", label: "Creative link", cap: "It answers with a link to the creative, not the ad itself." },
+      { from: "pg", to: "cdn", label: "Fetch it", cap: "The browser downloads the image, HTML5 file or video from where the creative is stored." },
+      { from: "cdn", to: "pg", label: "Ad appears", marks: { cdn: "win" }, cap: "The ad is drawn in the slot." },
+      { from: "pg", to: "as", label: "Impression", cap: "When the ad loads, a tracking call reports an impression back to the ad server." },
+      { from: "as", to: "rep", label: "+1 impression", marks: { rep: "win" }, tags: { rep: "+1 impression" }, cap: "The ad server adds it to your delivery counts. Clicks work the same way: the click goes through the ad server, is counted, and then the visitor reaches the landing page." }
+    ]
+  },
+
+  "l3-3": {
+    title: "Cookie sync: how two companies recognise the same person",
+    sub: "Where third-party cookies are still allowed.",
+    h: 310,
+    nodes: [
+      { id: "br", e: "🌐", n: "Browser", x: 14, y: 50 },
+      { id: "ssp", e: "🏪", n: "SSP", x: 50, y: 16 },
+      { id: "dsp", e: "🤖", n: "DSP", x: 50, y: 84 },
+      { id: "tb", e: "🗂️", n: "DSP match table", x: 82, y: 50 }
+    ],
+    steps: [
+      { from: "br", to: "ssp", label: "Visit site", tags: { br: "SSP cookie: u123" }, cap: "A visitor opens a page. The SSP sets its own cookie and now knows this browser as u123." },
+      { from: "ssp", to: "br", label: "Redirect + u123", cap: "A tiny sync pixel redirects the browser to the DSP and passes along the SSP's ID, u123." },
+      { from: "br", to: "dsp", label: "Sync call", marks: { dsp: "on" }, tags: { dsp: "Sees u123 + its own d456" }, cap: "The DSP receives u123 together with its own cookie, d456. Now it can see both IDs for the same browser." },
+      { from: "dsp", to: "tb", label: "u123 = d456", marks: { tb: "win" }, tags: { tb: "u123 ↔ d456" }, cap: "The DSP stores the pair in a match table. The match rate is the share of IDs that get linked this way." },
+      { from: "ssp", to: "dsp", label: "Bid request: u123", marks: { dsp: "win" }, tags: { dsp: "That is d456" }, cap: "Later, a bid request arrives carrying u123. The DSP looks it up, knows it is d456 and applies that person's audience data." },
+      { from: "dsp", to: "dsp", label: "Today", cap: "This works only where browsers allow third-party cookies and the user consents. That is why the industry is moving to first-party data, login-based IDs, contextual targeting and clean rooms." }
+    ]
+  },
+
+  "l3-7": {
+    title: "How ads.txt blocks a fake seller",
+    sub: "A buyer checks who is allowed to sell a site's ad space.",
+    h: 310,
+    nodes: [
+      { id: "file", e: "📄", n: "ads.txt on the site", x: 14, y: 50 },
+      { id: "good", e: "🏪", n: "Authorised SSP", x: 50, y: 16 },
+      { id: "bad", e: "🕵️", n: "Fake seller", x: 50, y: 84 },
+      { id: "dsp", e: "🤖", n: "Buyer (DSP)", x: 82, y: 50 }
+    ],
+    steps: [
+      { from: "good", to: "dsp", label: "Bid request", tags: { good: "Seller ID 1234" }, cap: "A bid request arrives for example.com. It says it comes from an SSP with seller ID 1234." },
+      { from: "dsp", to: "file", label: "Fetch ads.txt", cap: "The buyer looks up the file the publisher hosts on its own domain, listing everyone allowed to sell its inventory." },
+      { from: "file", to: "dsp", label: "SSP 1234: DIRECT", marks: { file: "on" }, tags: { file: "Lists seller 1234" }, cap: "The file contains a line for that SSP and seller ID, marked DIRECT: the publisher has a direct account there." },
+      { from: "dsp", to: "good", label: "Match: bid", marks: { good: "win" }, tags: { good: "Authorised ✓" }, cap: "The seller matches, so the buyer bids." },
+      { from: "bad", to: "dsp", label: "Same site, ID 9999", tags: { bad: "Seller ID 9999" }, cap: "Another request claims to sell inventory from the same site, but with seller ID 9999." },
+      { from: "dsp", to: "bad", label: "Not listed: no bid", marks: { bad: "lose" }, tags: { bad: "Unauthorised ✗" }, cap: "ID 9999 is not in the publisher's file, so the buyer refuses it. That stops domain spoofing. It does not prove the site is good quality, so ads.txt is a floor, not a guarantee." }
+    ]
+  }
 };
