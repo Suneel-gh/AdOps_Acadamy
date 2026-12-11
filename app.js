@@ -672,6 +672,7 @@
   }
 
   document.getElementById("lightbox").onclick = function () { this.hidden = true; };
+  window.AcademyGo = go; window.AcademyCur = function () { return history_[history_.length - 1]; };
   go("home");
 
   if ("serviceWorker" in navigator) {
