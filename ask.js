@@ -68,11 +68,35 @@
   }
   function trim(s, n) { s = String(s || ""); return s.length > n ? s.slice(0, n).replace(/\s+\S*$/, "") + "…" : s; }
 
+  function focused(top, tk) {
+    var out = [], seen = {};
+    top.slice(0, 4).forEach(function (x, ri) {
+      var e = x.e, src = [{ t: e.l.intro, b: 4 }].concat((e.l.takeaways || []).map(function (k) { return { t: k, b: 4 }; })).concat(e.jar.map(function (j) { return { t: j.t + ': ' + j.d, b: 4 }; })).concat(e.secs.filter(function (s) { return !/misconception|myth/i.test(s.h || ''); })).concat((e.d.faq || []).map(function (f) { return { t: f.a, b: 2 }; }));
+      src.forEach(function (s) {
+        (s.t || "").split(/(?<=[.!?])\s+/).forEach(function (sn) {
+          var l = sn.toLowerCase(), sc = 0;
+          tk.forEach(function (w) { if (l.indexOf(w) > -1) sc++; });
+          if (sc > 0 && sn.length > 30 && !seen[sn]) { seen[sn] = 1; out.push({ s: sn, sc: sc * 10 + (s.b || 0) - ri * 2 - (/^Examples?\b/.test(sn) ? 12 : 0) + (/because|so that|lets|helps|decides|allows/.test(l) ? 2 : 0), id: e.l.id }); }
+        });
+      });
+    });
+    return out.sort(function (a, b) { return b.sc - a.sc; }).slice(0, 4);
+  }
   /* offline answer assembled from the Academy's own content */
   function offline(q) {
     var r = rank(q), g = glossHits(q, r.tk), top = r.hits.slice(0, 3), md = "";
     if (!g.length && !top.length) return { md: "I could not find that in the Academy's lessons. Try a shorter question using a key term such as DSP, floor price or viewability, or add an API key in ⚙️ so I can write a fresh answer to any question.", src: [], off: true };
     g.forEach(function (x) { md += "**" + x.t + "**: " + x.d + "\n\n"; });
+    var sn = top.length ? focused(top, r.tk) : [];
+    if (sn.length) {
+      md += "**What the lessons say**\n" + sn.map(function (x) { return "- " + trim(x.s, 260); }).join("\n") + "\n\n";
+      var f0 = top.filter(function (x) { return x.e.l.id === sn[0].id; })[0];
+      if (f0 && f0.e.l.analogy) md += "**Think of it like this**\n" + trim(f0.e.l.analogy, 300);
+      var ids = {}, src2 = [];
+      sn.forEach(function (x) { if (!ids[x.id]) { ids[x.id] = 1; var e2 = top.filter(function (y) { return y.e.l.id === x.id; })[0]; if (e2) src2.push({ id: x.id, title: e2.e.l.title }); } });
+      top.forEach(function (x) { if (!ids[x.e.l.id] && src2.length < 3) { ids[x.e.l.id] = 1; src2.push({ id: x.e.l.id, title: x.e.l.title }); } });
+      return { md: md.trim(), src: src2, off: true };
+    }
     if (top.length) {
       var e = top[0].e, l = e.l;
       md += trim(l.intro, 420) + "\n\n";
