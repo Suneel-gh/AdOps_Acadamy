@@ -3,7 +3,8 @@
    Offline mode (no key): builds an answer from the Academy's own lessons and glossary. */
 (function () {
   var MODULES = window.MODULES || [], EXTRA = window.EXTRA_GLOSSARY || [];
-  var KEY = "adtech_ask_key", MODEL = "adtech_ask_model";
+  var KEY = "adtech_ask_key", MODEL = "adtech_ask_model", GKEY = "adtech_ask_gkey", PROV = "adtech_ask_prov";
+  function provider() { var p = ls(PROV); if (p === "gemini" && ls(GKEY)) return "gemini"; if (p === "anthropic" && ls(KEY)) return "anthropic"; return ls(GKEY) ? "gemini" : (ls(KEY) ? "anthropic" : null); }
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} return null; }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 
@@ -122,6 +123,29 @@
     return { text: parts.join("\n"), src: r.hits.slice(0, 3).map(function (x) { return { id: x.e.l.id, title: x.e.l.title }; }) };
   }
   var SYS = "You are the trainer inside AdTech Academy, a learning app for someone training to become a digital ad operations professional (an 8 month plan from beginner to professional, India based, so use rupees when a money example fits). Answer like a senior technical trainer: plain English, define jargon the first time, use one analogy when it helps, give a small worked example with numbers when it fits, and say why it matters on the job. Keep answers to about 250 words unless the learner asks for more depth, because they may be read aloud: no tables, no headings, no emoji, short paragraphs, '- ' bullets allowed, **bold** for a few key terms only. Prefer the CONTEXT below, which comes from the app's lessons; where you go beyond it, say so briefly. Where details differ by platform or change over time (fees, limits, policy dates), say so plainly and point to the platform's official documentation instead of guessing. If a question is unrelated to advertising, marketing, analytics or this learning journey, steer back politely. Never invent statistics or sources.";
+  function gemini(q, curLesson) {
+    var c = ctxFor(q, curLesson);
+    var contents = hist.slice(-8).map(function (m) { return { role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }; }).concat([{ role: "user", parts: [{ text: q }] }]);
+    return fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": ls(GKEY) },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: SYS + "\n\nCONTEXT:\n" + c.text }] }, contents: contents, generationConfig: { maxOutputTokens: 2048, temperature: 0.5 } })
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) {
+          var m = (j && j.error && j.error.message) || ("HTTP " + r.status);
+          if (r.status === 400 && /api key/i.test(m)) m = "Your Gemini key was rejected. Open ⚙️ and check it.";
+          else if (r.status === 403) m = "This Gemini key is not allowed to be used from this site. Check its restrictions in Google AI Studio.";
+          else if (r.status === 429) m = "Gemini rate limit reached. Wait a moment and try again.";
+          throw new Error(m);
+        }
+        var cand = (j.candidates || [])[0], t = ((cand && cand.content && cand.content.parts) || []).map(function (p) { return p.text || ""; }).join("").trim();
+        if (!t) throw new Error((j.promptFeedback && j.promptFeedback.blockReason) ? "The question was blocked by Gemini's safety filter." : "Empty answer. Please try again.");
+        hist.push({ role: "user", content: q }, { role: "assistant", content: t });
+        return { md: t, src: c.src, off: false };
+      });
+    });
+  }
   function online(q, key, curLesson) {
     var c = ctxFor(q, curLesson), model = ls(MODEL) || "claude-sonnet-5-5";
     var msgs = hist.slice(-8).concat([{ role: "user", content: q }]);
@@ -209,7 +233,7 @@
     micBtn.onclick = toggleMic;
     refreshBadge();
   }
-  function refreshBadge() { var k = ls(KEY); badge.textContent = k ? "● AI answers" : "○ From lessons"; badge.className = "ak-badge " + (k ? "ok" : ""); }
+  function refreshBadge() { var k = provider(); badge.textContent = k ? "● AI answers" : "○ From lessons"; badge.className = "ak-badge " + (k ? "ok" : ""); }
   function open() {
     sheet.hidden = false; fab.hidden = true; document.body.classList.add("ak-open");
     if (!log.children.length) bot("Ask me anything about ad ops: type it, or tap 🎙️ and speak. I can answer in text or read it out loud.", [], true);
@@ -238,9 +262,9 @@
     q = (q || "").trim(); if (!q || busy) return;
     stopSpeak(); stopMic(); inp.value = ""; you(q); busy = true; sendBtn.disabled = true;
     var th = document.createElement("div"); th.className = "ak-msg bot ak-think"; th.innerHTML = "<i></i><i></i><i></i>"; log.appendChild(th); scroll();
-    var key = ls(KEY), lid = curLesson(), p;
+    var key = provider(), lid = curLesson(), p;
     build();
-    p = key ? online(q, key, lid).catch(function (e) { var o = offline(q); o.err = (e && e.message) || "Network error"; return o; }) : Promise.resolve(offline(q));
+    p = key ? (key === "gemini" ? gemini(q, lid) : online(q, ls(KEY), lid)).catch(function (e) { var o = offline(q); o.err = (e && e.message) || "Network error"; return o; }) : Promise.resolve(offline(q));
     p.then(function (a) {
       th.remove();
       if (a.err) bot("I could not reach the AI service: " + a.err + "\n\nHere is what the Academy's lessons say instead.", [], true);
@@ -269,13 +293,16 @@
     try { rec.start(); } catch (e) { stopMic(); }
   }
   function drawSettings() {
-    var k = ls(KEY) || "", m = ls(MODEL) || "claude-sonnet-5-5";
-    setPane.innerHTML = '<p><b>Fresh AI answers (optional)</b></p><p class="mut" style="font-size:.85rem">Without a key, answers are assembled from the Academy\'s lessons. With your own Anthropic API key, every question gets a newly written answer. The key stays on this device and is sent only to Anthropic. Use a key with a low monthly spend limit, and never share your screen with it showing.</p>' +
-      '<input id="akKey" type="password" placeholder="sk-ant-…" value="' + esc(k) + '" autocomplete="off"><select id="akModel"><option value="claude-sonnet-5-5">Sonnet 5.5 (best answers)</option><option value="claude-haiku-5-5">Haiku 5.5 (faster, cheaper)</option></select>' +
+    var pv = provider() || "gemini", m = ls(MODEL) || "claude-sonnet-5-5";
+    setPane.innerHTML = '<p><b>Fresh AI answers (optional)</b></p><p class="mut" style="font-size:.85rem">Without a key, answers are assembled from the Academy\'s lessons. With your own key, each question gets a newly written answer. The key stays on this device and is sent only to the provider you choose. Restrict the key to this website and set a spend limit where the provider allows it.</p>' +
+      '<select id="akProv"><option value="gemini">Google Gemini</option><option value="anthropic">Anthropic Claude</option></select>' +
+      '<input id="akKey" type="password" placeholder="" autocomplete="off"><select id="akModel"><option value="claude-sonnet-5-5">Sonnet 5.5 (best answers)</option><option value="claude-haiku-5-5">Haiku 5.5 (faster, cheaper)</option></select>' +
       '<div class="ak-row"><button class="btn" id="akSave">Save</button><button class="btn alt" id="akDel">Remove key</button></div><p class="mut" style="font-size:.8rem">Voice input uses your browser\'s speech recognition (best in Chrome, needs internet). Reading answers aloud works offline.</p>';
-    setPane.querySelector("#akModel").value = m;
-    setPane.querySelector("#akSave").onclick = function () { var v = setPane.querySelector("#akKey").value.trim(); ls(KEY, v || null); ls(MODEL, setPane.querySelector("#akModel").value); refreshBadge(); setPane.hidden = true; bot(v ? "Saved. Your next question will get a freshly written answer." : "No key set, so answers come from the lessons.", [], true); };
-    setPane.querySelector("#akDel").onclick = function () { ls(KEY, null); refreshBadge(); drawSettings(); };
+    var P = setPane.querySelector("#akProv"), K = setPane.querySelector("#akKey"), MS = setPane.querySelector("#akModel");
+    function sync() { var g = P.value === "gemini"; K.value = ls(g ? GKEY : KEY) || ""; K.placeholder = g ? "Gemini API key" : "sk-ant-…"; MS.style.display = g ? "none" : ""; }
+    P.value = pv; MS.value = m; sync(); P.onchange = sync;
+    setPane.querySelector("#akSave").onclick = function () { var v = K.value.trim(), g = P.value === "gemini"; ls(g ? GKEY : KEY, v || null); ls(PROV, P.value); ls(MODEL, MS.value); refreshBadge(); setPane.hidden = true; bot(v ? "Saved. Your next question will get a freshly written answer." : "No key set, so answers come from the lessons.", [], true); };
+    setPane.querySelector("#akDel").onclick = function () { ls(P.value === "gemini" ? GKEY : KEY, null); refreshBadge(); drawSettings(); };
   }
 
   function init() { mk(); }
