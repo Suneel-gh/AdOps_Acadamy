@@ -147,7 +147,7 @@
     var gl = glossary(), dt = gl[Math.floor(Date.now() / 86400000) % gl.length];
     h += '<h2 class="wh">Term of the day</h2><div class="fgroup"><div class="tiles one">' + flipTile(dt.t, dt.d, 3, "tod") + "</div></div>";
     el.innerHTML = h; wire(el); enhance(el);
-    el.querySelectorAll("[data-lv]").forEach(function (b) { b.onclick = function () { homeLevel = b.dataset.lv; var y = window.scrollY; vHome(el); window.scrollTo(0, y); }; });
+    el.querySelectorAll("[data-lv]").forEach(function (b) { b.onclick = function () { homeLevel = b.dataset.lv; var y = window.scrollY; vCurrentSetup(el); window.scrollTo(0, y); }; });
   }
 
 
