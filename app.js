@@ -540,8 +540,7 @@
   function vLab(el, l) {
     var h = '<span class="badge">🧪 Lab · ' + l.time + " min</span><h1>" + l.emoji + " " + esc(l.title) + "</h1><p class='intro'>" + esc(l.intro) + "</p>";
     h += '<div class="scn"><b>📋 Scenario</b>' + l.scenario.map(function (x) { return "<p>" + esc(x) + "</p>"; }).join("") + "</div>";
-    if (l.code) h += '<pre class="code">' + esc(l.code.join("
-")) + "</pre>";
+    if (l.code) h += '<pre class="code">' + esc(l.code.join("\\n")) + "</pre>";
     if (l.table) {
       h += '<div class="tblw"><table><thead><tr>' + l.table.head.map(function (c) { return "<th>" + esc(c) + "</th>"; }).join("") + "</tr></thead><tbody>" + l.table.rows.map(function (r) { return "<tr>" + r.map(function (c) { return "<td>" + esc(c) + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table></div>";
     }
@@ -589,8 +588,7 @@
       } else {
         var ta = document.createElement("textarea"); ta.rows = 4; ta.placeholder = "Write your answer here (not graded)…";
         var rb = document.createElement("button"); rb.className = "btn"; rb.textContent = "Show model answer";
-        rb.onclick = function () { ta.disabled = true; rb.disabled = true; why(d, true, "Model answer (compare with yours):
-" + s.model, "model"); stepDone(); };
+        rb.onclick = function () { ta.disabled = true; rb.disabled = true; why(d, true, "Model answer (compare with yours):\\n" + s.model, "model"); stepDone(); };
         d.appendChild(ta); d.appendChild(rb);
       }
       stepsEl.appendChild(d);
