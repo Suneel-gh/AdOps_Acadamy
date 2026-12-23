@@ -9,7 +9,7 @@
   var curTab = "home";
 
   function load() {
-    var base = { done: {}, scores: {}, cards: {}, weeks: {}, start: "", recent: [], ticks: {}, days: {} };
+    var base = { done: {}, scores: {}, cards: {}, weeks: {}, start: "", recent: [], ticks: {}, days: {}, brandDone: {}, brandScores: {} };
     try { var s = JSON.parse(localStorage.getItem(KEY)) || {}; for (var k in base) { if (!s[k]) s[k] = base[k]; } return s; }
     catch (e) { return base; }
   }
@@ -50,7 +50,7 @@
   function nextLesson() { return LESSONS.filter(function (l) { return !state.done[l.id]; })[0]; }
 
   /* ---------- navigation ---------- */
-  var TABOF = { home: "home", chapter: "home", cquiz: "home", topics: "topics", topic: "topics", practice: "practice", me: "me", plan: "me" };
+  var TABOF = { home: "home", current: "home", brand: "home", brandModule: "home", brandLesson: "home", brandQuiz: "home", chapter: "home", cquiz: "home", topics: "topics", topic: "topics", practice: "practice", me: "me", plan: "me" };
   var lastView = null;
   function titleFor(view, arg) {
     try {
@@ -72,7 +72,7 @@
     backBtn.hidden = history_.length < 2;
     if (view !== "lesson") curTab = TABOF[view] || "home";
     document.querySelectorAll(".tabs button").forEach(function (b) { b.classList.toggle("on", b.dataset.go === curTab); });
-    var fn = { home: vHome, chapter: vChapter, cquiz: vCQuiz, lesson: vLesson, topics: vTopics, topic: vTopic, practice: vPractice, me: vMe, plan: vPlan }[view] || vHome;
+    var fn = { home: vEcosystem, current: vCurrentSetup, brand: vBrandHome, brandModule: vBrandModule, brandLesson: vBrandLesson, brandQuiz: vBrandQuiz, chapter: vChapter, cquiz: vCQuiz, lesson: vLesson, topics: vTopics, topic: vTopic, practice: vPractice, me: vMe, plan: vPlan }[view] || vEcosystem;
     app.innerHTML = "";
     var wrap = document.createElement("div"); wrap.className = "fade " + (push === false ? "back" : "fwd"); app.appendChild(wrap);
     fn(wrap, arg);
@@ -113,20 +113,20 @@
     return '<div class="lgrid">' + ls.map(function (l, k) { return ltile(l, numbered ? k + 1 : 0, nx && nx.id === l.id && ls.length > 1 && numbered); }).join("") + "</div>";
   }
   var homeLevel = null;
-  function vHome(el) {
+  function vCurrentSetup(el) {
     var nx = nextLesson(), started = Object.keys(state.done).length > 0;
     var total = LESSONS.length, done = Object.keys(state.done).length, pct = total ? Math.round(done / total * 100) : 0;
     var labsDone = LESSONS.filter(function (l) { return l.lab && state.done[l.id]; }).length, st = streak();
     var hr = new Date().getHours(), greet = hr < 5 ? "NIGHT OWL MODE" : hr < 12 ? "GOOD MORNING" : hr < 17 ? "GOOD AFTERNOON" : "GOOD EVENING";
     if (!homeLevel) homeLevel = nx ? nx._m.track : "entry";
     var h = '<div class="hero3"><span class="orb o1"></span><span class="orb o2"></span><span class="orb o3"></span>';
-    h += '<div class="hrow1"><div><small>' + greet + "</small><h1>" + (started ? "Keep building your ad ops career" : "Welcome to your ad ops journey") + '</h1></div><span class="ring big" style="--p:' + pct + '"><b>' + pct + "%</b></span></div>";
+    h += '<div class="hrow1"><div><small>' + greet + "</small><h1>" + (started ? "Keep building your ad ops career" : "Continue your AdOps learning path") + '</h1></div><span class="ring big" style="--p:' + pct + '"><b>' + pct + "%</b></span></div>";
     h += '<div class="chips"><span>🔥 ' + st + "-day streak</span><span>📘 " + done + "/" + total + "</span><span>🧪 " + labsDone + " labs</span></div>";
     if (nx) h += '<button class="cont" data-l="' + nx.id + '"><img src="images/' + nx.img + '" alt=""><span><small>' + esc("Chapter " + nx._m._n + " · " + chTitle(nx._m)) + "</small><b>" + nx.emoji + " " + esc(nx.title) + "</b><i>▶ " + (started ? "Continue" : "Start") + " · " + nx.time + " min</i></span></button>";
     else h += "<p>You have finished everything available so far. Revisit any topic in the Topics tab.</p>";
     h += "</div>";
     h += searchBar();
-    h += '<h2 class="wh">Choose your level</h2><div class="lvp">' + TRACKS.map(function (t) {
+    h += '<h2 class="wh">Current Setup · Choose your level</h2><div class="lvp">' + TRACKS.map(function (t) {
       var tp = trackProgress(t.id), lk = !levelUnlocked(t.id);
       return '<button class="' + (t.id === homeLevel ? "on" : "") + (lk ? " lk" : "") + '" data-lv="' + t.id + '" style="--c:' + t.color + '"><span>' + (lk ? "🔒" : tp.pct === 100 ? "✅" : t.emoji) + "</span><b>" + esc(t.name) + "</b><small>" + (lk ? "locked" : tp.total ? tp.pct + "%" : "soon") + "</small></button>";
     }).join("") + "</div>";
@@ -147,7 +147,71 @@
     var gl = glossary(), dt = gl[Math.floor(Date.now() / 86400000) % gl.length];
     h += '<h2 class="wh">Term of the day</h2><div class="fgroup"><div class="tiles one">' + flipTile(dt.t, dt.d, 3, "tod") + "</div></div>";
     el.innerHTML = h; wire(el); enhance(el);
-    el.querySelectorAll("[data-lv]").forEach(function (b) { b.onclick = function () { homeLevel = b.dataset.lv; var y = window.scrollY; vHome(el); window.scrollTo(0, y); }; });
+    el.querySelectorAll("[data-lv]").forEach(function (b) { b.onclick = function () { homeLevel = b.dataset.lv; var y = window.scrollY; vCurrentSetup(el); window.scrollTo(0, y); }; });
+  }
+
+
+  /* ---------- ecosystem hub and brand-side learning ---------- */
+  function brandTotals() {
+    var all = window.BRAND_CURRICULUM.reduce(function(a,m){return a+m.lessons.length;},0);
+    var done = Object.keys(state.brandDone || {}).filter(function(id){return state.brandDone[id];}).length;
+    return {done:done,total:all,pct:all?Math.round(done/all*100):0};
+  }
+  function brandModuleById(id) { return window.BRAND_CURRICULUM.filter(function(m){return m.id===id;})[0]; }
+  function brandLessonById(id) {
+    for (var i=0;i<window.BRAND_CURRICULUM.length;i++) {
+      var found=window.BRAND_CURRICULUM[i].lessons.filter(function(l){return l.id===id;})[0];
+      if(found) return {lesson:found,module:window.BRAND_CURRICULUM[i],index:i};
+    }
+    return null;
+  }
+  function vEcosystem(el) {
+    var p=brandTotals(), currentDone=Object.keys(state.done).filter(function(k){return state.done[k];}).length;
+    var h='<div class="eco-hero"><div class="eco-kicker">YOUR DIGITAL MARKETING LEARNING SPACE</div><h1>Understand the whole marketing ecosystem.</h1><p>Build brand-side capability from the fundamentals, then connect it to retail media, publishers and your existing AdOps experience.</p><div class="eco-stats"><span><b>'+p.pct+'%</b><small>Brand path</small></span><span><b>'+p.done+'/'+p.total+'</b><small>Brand lessons</small></span><span><b>'+currentDone+'</b><small>Current Setup lessons</small></span></div></div>';
+    h+='<h2 class="wh">Choose your ecosystem</h2><p class="mut eco-intro">Each ecosystem has its own learning path. Your progress stays separate.</p>';
+    h+='<button class="eco-card eco-brand" data-eco="brand"><span class="eco-icon">🏷️</span><span class="eco-copy"><small>START HERE · FULL CURRICULUM</small><b>Brand</b><em>Growth marketing, performance marketing, paid media, search, social, analytics and brand strategy.</em><i>'+p.done+' of '+p.total+' lessons · '+p.pct+'% complete</i></span><span class="eco-arrow">→</span></button>';
+    h+='<button class="eco-card eco-retail" data-eco="retail"><span class="eco-icon">🛒</span><span class="eco-copy"><small>UPCOMING LEARNING PATH</small><b>Retail</b><em>Retail media networks, commerce media, shopper marketing, onsite/offsite ads and measurement.</em><i>Curriculum planned</i></span><span class="eco-arrow">↗</span></button>';
+    h+='<button class="eco-card eco-publisher" data-eco="publisher"><span class="eco-icon">📰</span><span class="eco-copy"><small>UPCOMING LEARNING PATH</small><b>Publisher</b><em>Publisher business models, monetisation, yield, programmatic, ad revenue and commercial strategy.</em><i>Curriculum planned</i></span><span class="eco-arrow">↗</span></button>';
+    h+='<button class="eco-card eco-current" data-eco="current"><span class="eco-icon">🧰</span><span class="eco-copy"><small>EXISTING CURRICULUM · PRESERVED</small><b>Current Setup</b><em>Your original AdTech Academy journey: AdOps, trafficking, programmatic buying and selling, measurement and operations.</em><i>'+currentDone+' lessons completed · Existing progress retained</i></span><span class="eco-arrow">→</span></button>';
+    h+='<div class="eco-note"><b>Recommended sequence</b><p>Start with Brand fundamentals, learn how brands plan and measure growth, then move into Retail and Publisher to understand the full commercial ecosystem. Use Current Setup whenever you want to connect concepts to your operational experience.</p></div>';
+    el.innerHTML=h;
+    el.querySelectorAll("[data-eco]").forEach(function(b){b.onclick=function(){var key=b.dataset.eco;if(key==="brand")go("brand");else if(key==="current")go("current");else alert(key==="retail"?"The Retail learning path is planned and will be added after Brand.":"The Publisher learning path is planned and will be added after Brand.");};});
+  }
+  function vBrandHome(el) {
+    var p=brandTotals(), h='<div class="brand-hero"><button class="eco-back" data-home>← All ecosystems</button><small>BRAND-SIDE DIGITAL MARKETING · BEGINNER TO STRATEGIC</small><h1>Learn how brands grow.</h1><p>Start from zero. Understand the business, build marketing fundamentals, learn to acquire and retain customers, then measure performance and make commercial decisions.</p><div class="brand-progress"><b>'+p.pct+'%</b><span><i style="width:'+p.pct+'%"></i></span><small>'+p.done+' of '+p.total+' lessons completed</small></div></div>';
+    h+='<div class="brand-bridge"><b>Why this path matters</b><p>You already know how campaigns are delivered and how publisher operations work. This path starts one level earlier: why a brand invests, how it chooses audiences and channels, and how marketing connects to revenue and customer growth.</p></div>';
+    h+='<h2>Brand learning path</h2><p class="mut">10 modules · 30 beginner-first lessons · knowledge checks in every lesson.</p><div class="brand-modules">';
+    window.BRAND_CURRICULUM.forEach(function(m,i){var d=m.lessons.filter(function(l){return state.brandDone[l.id];}).length, pct=Math.round(d/m.lessons.length*100);h+='<button class="brand-module" data-bm="'+m.id+'" style="--bc:'+m.color+'"><span class="bm-num">'+('0'+(i+1)).slice(-2)+'</span><span class="bm-emoji">'+m.emoji+'</span><span class="bm-copy"><b>'+esc(m.title)+'</b><small>'+esc(m.blurb)+'</small><i>'+d+'/'+m.lessons.length+' lessons · '+pct+'%</i><span class="meter"><i style="width:'+pct+'%"></i></span></span><span class="chev">›</span></button>';});
+    h+='</div><div class="brand-capstone"><small>FINAL OUTCOME</small><b>Brand-side marketing strategy capstone</b><p>Build a launch plan, media budget, campaign measurement framework and executive recommendation for a fictional brand.</p></div>';
+    el.innerHTML=h;el.querySelector("[data-home]").onclick=function(){go("home");};el.querySelectorAll("[data-bm]").forEach(function(b){b.onclick=function(){go("brandModule",b.dataset.bm);};});
+  }
+  function vBrandModule(el,id) {
+    var m=brandModuleById(id);if(!m)return vBrandHome(el);
+    var d=m.lessons.filter(function(l){return state.brandDone[l.id];}).length;
+    var h='<button class="crumb" data-brandhome>← Brand learning path</button><div class="brand-module-hero" style="--bc:'+m.color+'"><small>BRAND MODULE</small><h1>'+m.emoji+' '+esc(m.title)+'</h1><p>'+esc(m.blurb)+'</p><div class="meter"><i style="width:'+Math.round(d/m.lessons.length*100)+'%"></i></div><small>'+d+' of '+m.lessons.length+' lessons completed</small></div><div class="brand-outcome"><b>What you will be able to do</b><p>'+esc(m.outcome)+'</p></div><h2>Lessons</h2>';
+    m.lessons.forEach(function(l,i){h+='<button class="brand-lesson-row" data-bl="'+l.id+'"><span class="bln">'+(state.brandDone[l.id]?'✓':i+1)+'</span><span><b>'+l.emoji+' '+esc(l.title)+'</b><small>'+l.time+' min · '+(state.brandDone[l.id]?'Completed':'Lesson + knowledge check')+'</small></span><span class="chev">›</span></button>';});
+    h+='<button class="btn big" data-bquiz="'+m.id+'">🧩 Take module knowledge check</button>';
+    el.innerHTML=h;el.querySelector("[data-brandhome]").onclick=function(){go("brand");};el.querySelectorAll("[data-bl]").forEach(function(b){b.onclick=function(){go("brandLesson",b.dataset.bl);};});el.querySelector("[data-bquiz]").onclick=function(){go("brandQuiz",m.id);};
+  }
+  function vBrandLesson(el,id) {
+    var ref=brandLessonById(id);if(!ref)return vBrandHome(el);
+    var l=ref.lesson,m=ref.module,i=m.lessons.indexOf(l),answered={};
+    var h='<button class="crumb" data-bmback="'+m.id+'">← '+esc(m.title)+'</button><div class="brand-lesson-head"><small>BRAND · MODULE '+(window.BRAND_CURRICULUM.indexOf(m)+1)+' · LESSON '+(i+1)+' OF '+m.lessons.length+'</small><h1>'+l.emoji+' '+esc(l.title)+'</h1><p>'+esc(l.intro)+'</p><span class="badge">'+l.time+' min · Beginner</span></div>';
+    h+='<div class="brand-section"><h3>1. Understand the concept</h3><p>'+esc(l.meaning)+'</p></div><div class="brand-section"><h3>2. How it works in practice</h3><p>'+esc(l.process)+'</p></div><div class="brand-example"><small>REAL-WORLD BRAND EXAMPLE</small><p>'+esc(l.example)+'</p></div><div class="brand-bridge"><b>Connect it to your AdOps experience</b><p>'+esc(l.bridge)+'</p></div><h2>Key terms</h2><div class="brand-terms">'+l.terms.map(function(t){return '<div><b>'+esc(t[0])+'</b><p>'+esc(t[1])+'</p></div>';}).join('')+'</div>';
+    h+='<h2>Knowledge check</h2><p class="mut">Answer each question to test your understanding. Explanations appear after you choose.</p><div class="brand-checks">'+l.checks.map(function(q,qi){return '<div class="brand-question" data-q="'+qi+'"><b>'+(qi+1)+'. '+esc(q[0])+'</b>'+q[1].map(function(o,oi){return '<button class="brand-option" data-q="'+qi+'" data-o="'+oi+'">'+esc(o)+'</button>';}).join('')+'<p class="brand-feedback" id="bf'+qi+'" hidden></p></div>';}).join('')+'</div><button class="btn big" id="brandComplete" '+(state.brandDone[l.id]?'':'disabled')+'>'+(state.brandDone[l.id]?'✓ Lesson completed · Continue':'Complete all knowledge checks to finish lesson')+'</button>';
+    el.innerHTML=h;
+    el.querySelector("[data-bmback]").onclick=function(){go("brandModule",m.id);};
+    var count=0;
+    el.querySelectorAll(".brand-option").forEach(function(b){b.onclick=function(){var qi=+b.dataset.q,oi=+b.dataset.o;if(answered[qi]!==undefined)return;answered[qi]=oi;var q=l.checks[qi],ok=oi===q[2],opts=el.querySelectorAll('.brand-option[data-q="'+qi+'"]');opts.forEach(function(o){o.disabled=true;if(+o.dataset.o===q[2])o.classList.add("correct");else if(o===b&&!ok)o.classList.add("incorrect");});var fb=el.querySelector("#bf"+qi);fb.hidden=false;fb.textContent=(ok?"Correct. ":"Not quite. ")+q[3];if(ok)count++;if(Object.keys(answered).length===l.checks.length){var btn=el.querySelector("#brandComplete");btn.disabled=false;btn.textContent="Complete lesson · "+count+"/"+l.checks.length+" correct";}};});
+    el.querySelector("#brandComplete").onclick=function(){state.brandDone[l.id]=1;save();var next=m.lessons[i+1];if(next)go("brandLesson",next.id);else go("brandModule",m.id);};
+  }
+  function vBrandQuiz(el,id) {
+    var m=brandModuleById(id);if(!m)return vBrandHome(el);
+    var qs=m.lessons.map(function(l){return l.checks[0];}),answers={},h='<button class="crumb" data-bmback="'+m.id+'">← '+esc(m.title)+'</button><h1>🧩 Module knowledge check</h1><p class="mut">One question from each lesson. Review the explanations and use the result to identify what to revisit.</p>';
+    qs.forEach(function(q,qi){h+='<div class="brand-question"><b>'+(qi+1)+'. '+esc(q[0])+'</b>'+q[1].map(function(o,oi){return '<button class="brand-option" data-q="'+qi+'" data-o="'+oi+'">'+esc(o)+'</button>';}).join('')+'<p class="brand-feedback" id="bqf'+qi+'" hidden></p></div>';});
+    h+='<div class="brand-quiz-result" id="brandQuizResult" hidden></div>';
+    el.innerHTML=h;el.querySelector("[data-bmback]").onclick=function(){go("brandModule",m.id);};
+    el.querySelectorAll(".brand-option").forEach(function(b){b.onclick=function(){var qi=+b.dataset.q,oi=+b.dataset.o;if(answers[qi]!==undefined)return;answers[qi]=oi;var q=qs[qi],ok=oi===q[2];el.querySelectorAll('.brand-option[data-q="'+qi+'"]').forEach(function(o){o.disabled=true;if(+o.dataset.o===q[2])o.classList.add("correct");else if(o===b&&!ok)o.classList.add("incorrect");});var fb=el.querySelector("#bqf"+qi);fb.hidden=false;fb.textContent=(ok?"Correct. ":"Review this one. ")+q[3];if(Object.keys(answers).length===qs.length){var score=qs.filter(function(x,j){return answers[j]===x[2];}).length;state.brandScores[id]=Math.max(state.brandScores[id]||0,score);save();var r=el.querySelector("#brandQuizResult");r.hidden=false;r.innerHTML='<b>Your score: '+score+'/'+qs.length+'</b><p>'+(score===qs.length?'Strong recall.': 'Revisit the lesson explanations for the questions you missed.')+'</p><button class="btn alt" id="quizReturn">Back to module</button>';r.querySelector("#quizReturn").onclick=function(){go("brandModule",id);};}};});
   }
 
   /* ---------- chapter ---------- */
@@ -476,7 +540,7 @@
   function vLab(el, l) {
     var h = '<span class="badge">🧪 Lab · ' + l.time + " min</span><h1>" + l.emoji + " " + esc(l.title) + "</h1><p class='intro'>" + esc(l.intro) + "</p>";
     h += '<div class="scn"><b>📋 Scenario</b>' + l.scenario.map(function (x) { return "<p>" + esc(x) + "</p>"; }).join("") + "</div>";
-    if (l.code) h += '<pre class="code">' + esc(l.code.join("\n")) + "</pre>";
+    if (l.code) h += '<pre class="code">' + esc(l.code.join("\\n")) + "</pre>";
     if (l.table) {
       h += '<div class="tblw"><table><thead><tr>' + l.table.head.map(function (c) { return "<th>" + esc(c) + "</th>"; }).join("") + "</tr></thead><tbody>" + l.table.rows.map(function (r) { return "<tr>" + r.map(function (c) { return "<td>" + esc(c) + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table></div>";
     }
@@ -524,7 +588,7 @@
       } else {
         var ta = document.createElement("textarea"); ta.rows = 4; ta.placeholder = "Write your answer here (not graded)…";
         var rb = document.createElement("button"); rb.className = "btn"; rb.textContent = "Show model answer";
-        rb.onclick = function () { ta.disabled = true; rb.disabled = true; why(d, true, "Model answer (compare with yours):\n" + s.model, "model"); stepDone(); };
+        rb.onclick = function () { ta.disabled = true; rb.disabled = true; why(d, true, "Model answer (compare with yours):\\n" + s.model, "model"); stepDone(); };
         d.appendChild(ta); d.appendChild(rb);
       }
       stepsEl.appendChild(d);
@@ -614,11 +678,13 @@
       var p = trackProgress(t.id);
       h += '<div class="card"><b>' + (levelUnlocked(t.id) ? t.emoji : "🔒") + " " + t.name + "</b><div class='bar dark'><i style='width:" + p.pct + "%'></i></div><small class='mut'>" + (p.total ? p.done + "/" + p.total + " lessons" : "Chapters coming soon") + "</small></div>";
     });
+    h += '<div class="card"><b>🏷️ Brand-side learning</b><p class="mut">' + Object.keys(state.brandDone || {}).length + " / " + window.BRAND_CURRICULUM.reduce(function(a,m){return a+m.lessons.length;},0) + ' lessons completed</p><button class="btn alt" id="goBrand">Open Brand learning →</button></div>';
     h += '<button class="lesson-row" id="goPlan"><span class="wn" style="background:#334155">📅</span><span class="meta"><b>Weekly planner</b><small class="mut">Optional: a suggested week-by-week order</small></span><span class="chev">›</span></button>';
     h += '<button class="btn alt big" id="reset" style="margin-top:18px">Reset progress</button>';
     el.innerHTML = h;
     el.querySelector("#goPlan").onclick = function () { go("plan"); };
-    el.querySelector("#reset").onclick = function () { if (confirm("Reset all progress?")) { state = { done: {}, scores: {}, cards: {}, weeks: {}, start: state.start || "", recent: [], ticks: {}, days: {} }; save(); go("me", null, false); } };
+    el.querySelector("#goBrand").onclick = function () { go("brand"); };
+    el.querySelector("#reset").onclick = function () { if (confirm("Reset all progress?")) { state = { done: {}, scores: {}, cards: {}, weeks: {}, start: state.start || "", recent: [], ticks: {}, days: {}, brandDone: {}, brandScores: {} }; save(); go("me", null, false); } };
   }
 
   /* ---------- search ---------- */
