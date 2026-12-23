@@ -213,7 +213,8 @@
     el.innerHTML=h;el.querySelector("[data-bmback]").onclick=function(){go("brandModule",m.id);};
     el.querySelectorAll(".brand-option").forEach(function(b){b.onclick=function(){var qi=+b.dataset.q,oi=+b.dataset.o;if(answers[qi]!==undefined)return;answers[qi]=oi;var q=qs[qi],ok=oi===q[2];el.querySelectorAll('.brand-option[data-q="'+qi+'"]').forEach(function(o){o.disabled=true;if(+o.dataset.o===q[2])o.classList.add("correct");else if(o===b&&!ok)o.classList.add("incorrect");});var fb=el.querySelector("#bqf"+qi);fb.hidden=false;fb.textContent=(ok?"Correct. ":"Review this one. ")+q[3];if(Object.keys(answers).length===qs.length){var score=qs.filter(function(x,j){return answers[j]===x[2];}).length;state.brandScores[id]=Math.max(state.brandScores[id]||0,score);save();var r=el.querySelector("#brandQuizResult");r.hidden=false;r.innerHTML='<b>Your score: '+score+'/'+qs.length+'</b><p>'+(score===qs.length?'Strong recall.': 'Revisit the lesson explanations for the questions you missed.')+'</p><button class="btn alt" id="quizReturn">Back to module</button>';r.querySelector("#quizReturn").onclick=function(){go("brandModule",id);};}};});
   }
-\n  /* ---------- chapter ---------- */
+
+  /* ---------- chapter ---------- */
   function vChapter(el, id) {
     var m = moduleById(id), c = CH[id] || {}, t = trackBy(m.track), md = modDone(m), i = MODULES.indexOf(m), col = PAL[(m._n - 1) % PAL.length];
     if (!levelUnlocked(m.track)) return lockScreen(el, m.track);
@@ -539,7 +540,8 @@
   function vLab(el, l) {
     var h = '<span class="badge">🧪 Lab · ' + l.time + " min</span><h1>" + l.emoji + " " + esc(l.title) + "</h1><p class='intro'>" + esc(l.intro) + "</p>";
     h += '<div class="scn"><b>📋 Scenario</b>' + l.scenario.map(function (x) { return "<p>" + esc(x) + "</p>"; }).join("") + "</div>";
-    if (l.code) h += '<pre class="code">' + esc(l.code.join("\n")) + "</pre>";
+    if (l.code) h += '<pre class="code">' + esc(l.code.join("
+")) + "</pre>";
     if (l.table) {
       h += '<div class="tblw"><table><thead><tr>' + l.table.head.map(function (c) { return "<th>" + esc(c) + "</th>"; }).join("") + "</tr></thead><tbody>" + l.table.rows.map(function (r) { return "<tr>" + r.map(function (c) { return "<td>" + esc(c) + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table></div>";
     }
@@ -587,7 +589,8 @@
       } else {
         var ta = document.createElement("textarea"); ta.rows = 4; ta.placeholder = "Write your answer here (not graded)…";
         var rb = document.createElement("button"); rb.className = "btn"; rb.textContent = "Show model answer";
-        rb.onclick = function () { ta.disabled = true; rb.disabled = true; why(d, true, "Model answer (compare with yours):\n" + s.model, "model"); stepDone(); };
+        rb.onclick = function () { ta.disabled = true; rb.disabled = true; why(d, true, "Model answer (compare with yours):
+" + s.model, "model"); stepDone(); };
         d.appendChild(ta); d.appendChild(rb);
       }
       stepsEl.appendChild(d);
@@ -677,10 +680,12 @@
       var p = trackProgress(t.id);
       h += '<div class="card"><b>' + (levelUnlocked(t.id) ? t.emoji : "🔒") + " " + t.name + "</b><div class='bar dark'><i style='width:" + p.pct + "%'></i></div><small class='mut'>" + (p.total ? p.done + "/" + p.total + " lessons" : "Chapters coming soon") + "</small></div>";
     });
-    h += '<div class="card"><b>🏷️ Brand-side learning</b><p class="mut">' + Object.keys(state.brandDone || {}).length + " / " + window.BRAND_CURRICULUM.reduce(function(a,m){return a+m.lessons.length;},0) + ' lessons completed</p><button class="btn alt" id="goBrand">Open Brand learning →</button></div>';\n    h += '<button class="lesson-row" id="goPlan"><span class="wn" style="background:#334155">📅</span><span class="meta"><b>Weekly planner</b><small class="mut">Optional: a suggested week-by-week order</small></span><span class="chev">›</span></button>';
+    h += '<div class="card"><b>🏷️ Brand-side learning</b><p class="mut">' + Object.keys(state.brandDone || {}).length + " / " + window.BRAND_CURRICULUM.reduce(function(a,m){return a+m.lessons.length;},0) + ' lessons completed</p><button class="btn alt" id="goBrand">Open Brand learning →</button></div>';
+    h += '<button class="lesson-row" id="goPlan"><span class="wn" style="background:#334155">📅</span><span class="meta"><b>Weekly planner</b><small class="mut">Optional: a suggested week-by-week order</small></span><span class="chev">›</span></button>';
     h += '<button class="btn alt big" id="reset" style="margin-top:18px">Reset progress</button>';
     el.innerHTML = h;
-    el.querySelector("#goPlan").onclick = function () { go("plan"); };\n    el.querySelector("#goBrand").onclick = function () { go("brand"); };
+    el.querySelector("#goPlan").onclick = function () { go("plan"); };
+    el.querySelector("#goBrand").onclick = function () { go("brand"); };
     el.querySelector("#reset").onclick = function () { if (confirm("Reset all progress?")) { state = { done: {}, scores: {}, cards: {}, weeks: {}, start: state.start || "", recent: [], ticks: {}, days: {}, brandDone: {}, brandScores: {} }; save(); go("me", null, false); } };
   }
 
